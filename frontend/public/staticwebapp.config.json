@@ -1,9 +1,17 @@
 {
-  "navigationFallback": {
-    "rewrite": "/index.html",
-    "exclude": ["/assets/*", "/api/*"]
+  "platform": {
+    "apiRuntime": "python:3.11"
   },
   "routes": [
-    { "route": "/api/*", "allowedRoles": ["anonymous"] }
-  ]
+    { "route": "/api/health", "allowedRoles": ["anonymous"] },
+    { "route": "/api/*", "allowedRoles": ["authenticated"] },
+    { "route": "/login", "rewrite": "/.auth/login/github" },
+    { "route": "/logout", "redirect": "/.auth/logout" },
+    { "route": "/.auth/login/aad", "statusCode": 404 },
+    { "route": "/.auth/login/twitter", "statusCode": 404 }
+  ],
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": ["/assets/*", "/api/*", "/.auth/*"]
+  }
 }
