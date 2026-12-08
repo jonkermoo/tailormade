@@ -1,2 +1,6 @@
 azure-functions
 pyodbc
+requests
+azure-storage-blob
+jinja2
+xhtml2pdf

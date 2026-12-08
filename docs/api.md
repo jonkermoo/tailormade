@@ -31,9 +31,10 @@ Status key: ✅ built · 🛠 planned
 | GET | `/api/applications` | My tracker board | 2 | ✅ |
 | POST | `/api/applications` | Add a job to my board | 2 | ✅ |
 | GET · PATCH · DELETE | `/api/applications/{id}` | One card: read, move / edit notes, remove | 2 | ✅ |
-| GET | `/api/profile` | My resume profile | 3 | 🛠 |
-| PUT | `/api/profile` | Save my resume profile | 3 | 🛠 |
-| POST | `/api/tailor/{jobId}` | Tailor my resume to a job | 3 | 🛠 |
+| GET | `/api/profile` | My base resume and profile | 3 | ✅ |
+| PUT | `/api/profile` | Save my base resume and profile | 3 | ✅ |
+| POST | `/api/tailor` | Tailor my resume to a job (text + PDF) | 3 | ✅ |
+| GET | `/api/resume-versions/{id}` | One tailored version, with a fresh PDF link | 3 | ✅ |
 
 ## Jobs
 
@@ -168,30 +169,60 @@ Removes the card and returns `{ "deleted": 12 }`. Tailored resumes made for it s
 
 ## Profile and resume tailor
 
-### `GET /api/profile` · `PUT /api/profile` 🛠
+### `GET /api/profile` · `PUT /api/profile` ✅
 
-The user's resume info, stored once in `users.profile_json`: contact info, education, experience (each with bullets) and skills. The tailor only ever rewords what's in here.
+The base resume the tailor starts from. Two parts, both optional on `PUT`:
+- `resume`: the resume as plain text (stored in `resumes.content`, one base resume per user). This is what the model reads.
+- `profile`: an object stored in `users.profile_json`. The PDF takes the contact line and education from it: `{ "name", "email", "phone", "location", "links": [], "education": [{ "degree", "school", "dates" (or "year"), "details" }] }`.
 
-### `POST /api/tailor/{jobId}` 🛠
+```json
+PUT /api/profile
+{ "resume": "Sam Rivera\nIT Student Assistant, University of Maryland ...", "profile": { "name": "Sam Rivera", "email": "sam@umd.edu" } }
+```
+Both methods return `{ "profile": {...} | null, "resume": { "id", "title", "content", "updated_at" } | null }`.
 
-Sends my profile and the job description to Azure OpenAI (gpt-4o-mini) using Joshua's prompt, saves the PDF to Blob Storage, and records a row in `resume_versions`.
+### `POST /api/tailor` ✅
 
-Response:
+Body: `{ "jobId": 3, "applicationId": 12 }`. `applicationId` is optional: if it is left out and the job is already on my board, the new version is linked to that card anyway. `POST /api/tailor/3` with the same body (minus `jobId`) also works.
+
+What happens:
+1. The API loads the job and my base resume (`resumes.content`, or `profile_json` if there is no text resume).
+2. It fills Joshua's prompt (`api/tailor/prompt.md`) and calls Azure OpenAI (`AZURE_OPENAI_DEPLOYMENT`, JSON mode, temperature 0.2).
+3. It checks the reply (four keys, right types). A bad reply gets one retry, then a `502`.
+4. It inserts a `resume_versions` row (the tailored JSON goes in `tailored_text`, the gaps in `missing_skills`) and sets the card's `resume_version_id`.
+5. It renders `api/tailor/template.html` with Jinja2, turns it into a PDF with xhtml2pdf, and uploads it to the private Blob container `resumes` as `<user_id>/<version_id>.pdf`.
+
+Response, `201`:
 ```json
 {
-  "resume_version_id": 5,
-  "match_score": 78,
-  "missing_skills": ["Kubernetes", "Go"],
-  "bullets": [
-    "Built a REST API in Python serving job listings to a React dashboard"
-  ],
-  "pdf_url": "https://<storage>.blob.core.windows.net/resumes/..."
+  "versionId": 55,
+  "jobId": 3,
+  "applicationId": 12,
+  "text": "SUMMARY\nInformation Science student...\n\nSKILLS\nPython, SQL\n\nEXPERIENCE\nData Intern, Greenway Foods (Jun 2024 - Aug 2024)\n- Wrote SQL queries powering weekly sales reports",
+  "pdfUrl": "https://tailormadeblob.blob.core.windows.net/resumes/7/55.pdf?<read-only SAS, 24 h>",
+  "missingSkills": ["Docker", "Kubernetes"],
+  "summary": "Information Science student...",
+  "skills": ["Python", "SQL"],
+  "experience": [ { "title": "Data Intern", "company": "Greenway Foods", "dates": "Jun 2024 - Aug 2024", "bullets": ["..."] } ],
+  "missing_skills": ["Docker", "Kubernetes"],
+  "tailored": {
+    "summary": "Information Science student...",
+    "skills": ["Python", "SQL"],
+    "experience": [ { "title": "Data Intern", "company": "Greenway Foods", "dates": "Jun 2024 - Aug 2024", "bullets": ["..."] } ],
+    "missing_skills": ["Docker", "Kubernetes"]
+  }
 }
 ```
 
-**Guardrail:** the tailor can only reword facts from the profile. It never invents jobs, degrees or skills. Anything the job wants that the profile doesn't have goes in `missing_skills` instead.
+- `summary`, `skills`, `experience` and `missing_skills` are at the top level (what the frontend reads) and also inside `tailored`.
+- **The text always comes back.** If the PDF or the upload fails, `pdfUrl` is `null` and everything else is still saved and returned.
+- **Guardrail:** the prompt only lets the model reword facts from the resume. On top of that, the API drops any experience entry whose company isn't in the resume text, so a made-up employer can't reach the PDF. Skills the job wants that the resume lacks go in `missingSkills` (not printed on the PDF).
+- Errors: `400` no base resume yet / bad `jobId`; `404` job or application not found (or not mine); `502` the model failed or sent unusable JSON twice; `503` the model isn't configured or is rate limited.
+- It takes 5–20 seconds; show a spinner.
 
-If the model sends back broken JSON, the API retries once, then returns a `502` with a clear error instead of crashing.
+### `GET /api/resume-versions/{id}` ✅
+
+One of my tailored versions: `versionId, jobId, applicationId, text, pdfUrl, missingSkills, tailored, created_at` (the tailored fields are only inside `tailored` here), with a fresh 24-hour `pdfUrl`. Use it for the tracker card's `resume_version_id`.
 
 ## Running it locally
 
@@ -205,3 +236,12 @@ pytest              # tests use a fake database, no SQL server needed
 ```
 
 On macOS, pyodbc needs `brew install unixodbc msodbcsql18` to reach Azure SQL. The tests don't.
+
+## App settings the API reads
+
+| Setting | Used by |
+|---|---|
+| `SQL_CONNECTION_STRING` | everything except health (ODBC Driver 18 format) |
+| `BLOB_CONNECTION_STRING`, `BLOB_RESUMES_CONTAINER` (default `resumes`) | tailor PDFs and their links |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION` (default `2024-10-21`) | tailor |
+| `DEV_AUTH_USER_ID` | local only: pretend to be this user. Never set it on Azure. |
