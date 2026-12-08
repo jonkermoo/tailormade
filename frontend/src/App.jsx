@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import JobFeed from './JobFeed.jsx'
 import Tracker from './Tracker.jsx'
+import Footer from './Footer.jsx'
 import Toasts from './Toasts.jsx'
 import { LOGIN_URL, LOGOUT_URL, getUser } from './auth.js'
 
@@ -36,6 +37,8 @@ function App() {
       {user === undefined && <p className="job-meta">Checking sign-in…</p>}
       {user === null && <Landing error={authError} />}
       {user && <SignedInApp />}
+
+      <Footer />
     </div>
   )
 }
