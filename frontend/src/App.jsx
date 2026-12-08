@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import JobFeed from './JobFeed.jsx'
 import Tracker from './Tracker.jsx'
+import Toasts from './Toasts.jsx'
 import { LOGIN_URL, LOGOUT_URL, getUser } from './auth.js'
 
 const TABS = {
@@ -77,6 +78,7 @@ function Landing({ error }) {
 
 function SignedInApp() {
   const [tab, setTab] = useState('jobs')
+  const [focus, setFocus] = useState(null) // { jobId, url, seq } from an alert toast
   const [apiStatus, setApiStatus] = useState('checking...')
 
   useEffect(() => {
@@ -98,10 +100,17 @@ function SignedInApp() {
       </nav>
 
       <section className="panel">
-        {tab === 'jobs' && <JobFeed />}
+        {tab === 'jobs' && <JobFeed focus={focus} />}
         {tab === 'tracker' && <Tracker />}
         {tab === 'resume' && <p>{TABS.resume.body}</p>}
       </section>
+
+      <Toasts
+        onOpen={(alert) => {
+          setTab('jobs')
+          setFocus({ jobId: alert.jobId, url: alert.url, seq: Date.now() })
+        }}
+      />
     </>
   )
 }
