@@ -28,9 +28,9 @@ Status key: ✅ built · 🛠 planned
 | GET | `/api/filters` | List my saved filters | 2 | ✅ |
 | POST | `/api/filters` | Save a new filter | 2 | ✅ |
 | GET · PATCH · DELETE | `/api/filters/{id}` | One saved filter: read, change, delete | 2 | ✅ |
-| GET | `/api/applications` | My tracker board | 2 | 🛠 |
-| POST | `/api/applications` | Add a job to my board | 2 | 🛠 |
-| PATCH | `/api/applications/{id}` | Move a card / edit notes | 2 | 🛠 |
+| GET | `/api/applications` | My tracker board | 2 | ✅ |
+| POST | `/api/applications` | Add a job to my board | 2 | ✅ |
+| GET · PATCH · DELETE | `/api/applications/{id}` | One card: read, move / edit notes, remove | 2 | ✅ |
 | GET | `/api/profile` | My resume profile | 3 | 🛠 |
 | PUT | `/api/profile` | Save my resume profile | 3 | 🛠 |
 | POST | `/api/tailor/{jobId}` | Tailor my resume to a job | 3 | 🛠 |
@@ -120,37 +120,51 @@ A filter looks like this:
 
 ## Application tracker
 
-Board columns follow the `status` values in the schema: `saved` → `applied` → `interview` → `offer` (or `rejected`).
+Board columns follow the `status` values in the schema: `saved` → `applied` → `interview` → `offer` (or `rejected`). A user only ever sees and changes their own applications; anyone else's id returns `404`.
 
-### `GET /api/applications` 🛠
-
+An application looks like this (same shape everywhere below):
 ```json
 {
-  "applications": [
-    {
-      "id": 12,
-      "status": "applied",
-      "notes": "Referred by a friend",
-      "applied_at": "2026-11-20T15:00:00Z",
-      "updated_at": "2026-11-20T15:00:00Z",
-      "resume_version_id": 5,
-      "job": { "id": 3, "company": "GitLab", "title": "Backend Engineer (Python)" }
-    }
-  ]
+  "id": 12,
+  "status": "applied",
+  "notes": "Referred by a friend",
+  "applied_at": "2026-11-20T15:00:00Z",
+  "updated_at": "2026-11-20T15:00:00Z",
+  "resume_version_id": 5,
+  "job": { "id": 3, "company": "GitLab", "title": "Backend Engineer (Python)" }
 }
 ```
 
-### `POST /api/applications` 🛠
+### `GET /api/applications` ✅
 
-Body: `{ "job_id": 3 }`. It starts in `saved`. Adding the same job twice returns `409` (the schema has a unique rule on user + job).
+`{ "applications": [ application, ... ] }`, most recently changed first.
 
-### `PATCH /api/applications/{id}` 🛠
+### `POST /api/applications` ✅
 
-Send only what changed:
+Body: `{ "job_id": 3 }`. It starts in `saved`. Returns the new application with a `201`.
+- Adding the same job twice returns `409` (unique rule on user + job).
+- A `job_id` that doesn't exist returns `404`.
+
+### `GET /api/applications/{id}` ✅
+
+One application.
+
+### `PATCH /api/applications/{id}` ✅
+
+Send only what changed (`PUT` works the same way):
 ```json
 { "status": "interview", "notes": "Phone screen Friday" }
 ```
-Moving to `applied` fills in `applied_at` automatically. Returns the updated application.
+- `status`: one of the five above, otherwise `400`.
+- `notes`: up to 2000 characters; `null` or `""` clears them.
+- `resume_version_id`: link one of my tailored resumes to the card (`null` unlinks). Someone else's version returns `404`.
+- Moving to `applied` fills in `applied_at` the first time. Every change sets `updated_at`.
+
+Returns the updated application.
+
+### `DELETE /api/applications/{id}` ✅
+
+Removes the card and returns `{ "deleted": 12 }`. Tailored resumes made for it stay in history (their link to the card is cleared).
 
 ## Profile and resume tailor
 
