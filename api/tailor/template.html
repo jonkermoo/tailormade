@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!--
+  TailorMade resume template (one page, US Letter).
+
+  Engine: Jinja2, with autoescape on:
+    Environment(loader=FileSystemLoader(dir), autoescape=True)
+  PDF: xhtml2pdf (pure Python, works on Azure Functions Linux):
+    pisa.CreatePDF(html, dest=buffer, encoding="utf-8")
+  The CSS sticks to what xhtml2pdf supports: no flexbox, grid or web fonts.
+  Side-by-side rows are tables.
+
+  Render context:
+    contact.name, contact.email, contact.phone, contact.location, contact.links (list of str)
+      -> from users.profile_json (any may be empty; empty ones are skipped)
+    summary, skills, experience[].title/.company/.dates/.bullets
+      -> the model's JSON (see prompt.md). missing_skills is NOT printed.
+    education[].degree/.school/.dates/.details
+      -> from users.profile_json (details is optional)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ contact.name }} - Resume</title>
+<style>
+  @page {
+    size: letter portrait;
+    margin: 0.6in 0.7in 0.6in 0.7in;
+  }
+  body {
+    font-family: Helvetica;
+    font-size: 10pt;
+    line-height: 1.3;
+    color: #222222;
+  }
+  h1 {
+    font-size: 20pt;
+    margin: 0 0 2pt 0;
+    padding: 0;
+    color: #111111;
+    text-align: center;
+  }
+  .contact {
+    text-align: center;
+    font-size: 9pt;
+    color: #555555;
+    margin: 0 0 8pt 0;
+  }
+  h2 {
+    font-size: 10.5pt;
+    color: #1f3a5f;
+    text-transform: uppercase;
+    letter-spacing: 1pt;
+    border-bottom: 0.75pt solid #1f3a5f;
+    margin: 10pt 0 4pt 0;
+    padding: 0 0 1pt 0;
+  }
+  p {
+    margin: 0 0 4pt 0;
+  }
+  table.row {
+    width: 100%;
+    margin: 6pt 0 0 0;
+  }
+  table.row td {
+    padding: 0;
+    vertical-align: top;
+  }
+  td.left {
+    text-align: left;
+  }
+  td.right {
+    text-align: right;
+    width: 30%;
+    color: #555555;
+    font-size: 9pt;
+  }
+  .role {
+    font-weight: bold;
+  }
+  .org {
+    font-style: italic;
+  }
+  ul {
+    margin: 1pt 0 0 0;
+    padding: 0;
+  }
+  li {
+    margin: 0 0 1pt 12pt;
+  }
+  .skills {
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+
+<h1>{{ contact.name }}</h1>
+<div class="contact">
+  {%- set parts = [contact.email, contact.phone, contact.location] + (contact.links or []) -%}
+  {{ parts | select | join("  |  ") }}
+</div>
+
+{% if summary %}
+<h2>Summary</h2>
+<p>{{ summary }}</p>
+{% endif %}
+
+{% if skills %}
+<h2>Skills</h2>
+<p class="skills">{{ skills | join("  &middot;  " | safe) }}</p>
+{% endif %}
+
+{% if experience %}
+<h2>Experience</h2>
+{% for job in experience %}
+<table class="row">
+  <tr>
+    <td class="left"><span class="role">{{ job.title }}</span>, <span class="org">{{ job.company }}</span></td>
+    <td class="right">{{ job.dates }}</td>
+  </tr>
+</table>
+{% if job.bullets %}
+<ul>
+  {% for bullet in job.bullets %}
+  <li>{{ bullet }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if education %}
+<h2>Education</h2>
+{% for ed in education %}
+<table class="row">
+  <tr>
+    <td class="left"><span class="role">{{ ed.degree }}</span>, <span class="org">{{ ed.school }}</span></td>
+    <td class="right">{{ ed.dates }}</td>
+  </tr>
+</table>
+{% if ed.details %}<p>{{ ed.details }}</p>{% endif %}
+{% endfor %}
+{% endif %}
+
+</body>
+</html>
