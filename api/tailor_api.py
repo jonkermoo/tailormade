@@ -142,6 +142,9 @@ def tailor(req: func.HttpRequest) -> func.HttpResponse:
     pdf_url = _attach_pdf(user_id, version_id, context)
 
     return json_response({
+        # summary, skills, experience, missing_skills at the top level (what the
+        # frontend reads); the explicit keys below win on any name clash
+        **tailored,
         "versionId": version_id,
         "jobId": job_id,
         "applicationId": application_id,
