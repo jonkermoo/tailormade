@@ -1,0 +1,55 @@
+name: Static Web App
+
+# One workflow for the frontend (React, frontend/) and the managed API (api/).
+# Pull requests: build the frontend and check the API imports.
+# Push to main: build and deploy both to the Static Web App tailormade-swa.
+
+on:
+  push:
+    branches: [main]
+    paths: ['frontend/**', 'api/**', '.github/workflows/swa.yml']
+  pull_request:
+    branches: [main]
+    paths: ['frontend/**', 'api/**', '.github/workflows/swa.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check API imports
+        working-directory: api
+        run: |
+          pip install -r requirements.txt
+          python -c "import function_app"
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and deploy to Static Web App
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: frontend
+          api_location: api
+          output_location: dist
