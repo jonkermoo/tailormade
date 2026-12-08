@@ -3,45 +3,22 @@
 //   POST  /api/applications        { job_id }
 //   PATCH /api/applications/{id}   { status?, notes? }
 //
-// The real endpoints aren't built yet, so USE_MOCK keeps the board working
-// with data saved in the browser. Flip it to false once the API has them;
-// the shapes are the same, so nothing else needs to change.
-const USE_MOCK = true
+// Uses the real API by default. Set VITE_USE_MOCK=true for local dev without
+// the API: the board then keeps its data in the browser with the same shapes.
+import { USE_MOCK, loadLocal, mockError, request, saveLocal } from './api.js'
 
 export const STATUSES = ['saved', 'applied', 'interview', 'offer', 'rejected']
-
-async function request(path, options = {}) {
-  const res = await fetch(path, {
-    ...options,
-    headers: { 'Content-Type': 'application/json' },
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const error = new Error(data.error || `Request failed (${res.status})`)
-    error.status = res.status
-    throw error
-  }
-  return data
-}
 
 // ---------- Mock: same responses as the API, stored in localStorage ----------
 
 const STORAGE_KEY = 'tailormade.applications'
 
 function loadMock() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []
-  } catch {
-    return []
-  }
+  return loadLocal(STORAGE_KEY, [])
 }
 
 function saveMock(applications) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(applications))
-  } catch {
-    // Storage blocked (e.g. private window): changes last until refresh
-  }
+  saveLocal(STORAGE_KEY, applications)
 }
 
 const mock = {
@@ -52,9 +29,7 @@ const mock = {
   async create(job) {
     const applications = loadMock()
     if (applications.some((app) => app.job.id === job.id)) {
-      const error = new Error('This job is already on your board')
-      error.status = 409
-      throw error
+      throw mockError('This job is already on your board', 409)
     }
     const now = new Date().toISOString()
     const application = {
@@ -74,9 +49,7 @@ const mock = {
     const applications = loadMock()
     const current = applications.find((app) => app.id === id)
     if (!current) {
-      const error = new Error(`Application ${id} not found`)
-      error.status = 404
-      throw error
+      throw mockError(`Application ${id} not found`, 404)
     }
     const now = new Date().toISOString()
     const updated = { ...current, ...changes, updated_at: now }

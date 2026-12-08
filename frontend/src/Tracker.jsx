@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { STATUSES, getApplications, updateApplication } from './trackerApi.js'
 
 const COLUMN_LABELS = {
@@ -20,24 +20,45 @@ function Tracker() {
   const [applications, setApplications] = useState([])
   const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
   const [error, setError] = useState(null)
+  const [loadError, setLoadError] = useState(null)
   const [dropTarget, setDropTarget] = useState(null)
+  const [savingIds, setSavingIds] = useState(new Set())
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setStatus('loading')
     getApplications()
       .then((data) => {
-        setApplications(data.applications)
+        setApplications(data.applications || [])
         setStatus('ready')
       })
-      .catch(() => setStatus('error'))
+      .catch((err) => {
+        setLoadError(err.message)
+        setStatus('error')
+      })
   }, [])
+
+  useEffect(load, [load])
 
   async function save(id, changes) {
     setError(null)
+    const before = applications.find((app) => app.id === id)
+    // Move the card right away; put it back if the API says no
+    setApplications((apps) => apps.map((app) => (app.id === id ? { ...app, ...changes } : app)))
+    setSavingIds((ids) => new Set(ids).add(id))
     try {
       const updated = await updateApplication(id, changes)
-      setApplications((apps) => apps.map((app) => (app.id === id ? updated : app)))
+      setApplications((apps) =>
+        apps.map((app) => (app.id === id ? { ...app, ...updated, job: updated.job || app.job } : app)),
+      )
     } catch (err) {
-      setError(err.message)
+      if (before) setApplications((apps) => apps.map((app) => (app.id === id ? before : app)))
+      setError(`Couldn't save "${before?.job.title ?? 'card'}": ${err.message}`)
+    } finally {
+      setSavingIds((ids) => {
+        const next = new Set(ids)
+        next.delete(id)
+        return next
+      })
     }
   }
 
@@ -47,11 +68,24 @@ function Tracker() {
   }
 
   if (status === 'loading') return <p>Loading your board…</p>
-  if (status === 'error') return <p>Couldn't load your applications. Is the API running?</p>
+  if (status === 'error') {
+    return (
+      <div className="error">
+        Couldn't load your applications: {loadError}{' '}
+        <button className="link-button" onClick={load}>
+          Try again
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div>
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       {applications.length === 0 && (
         <p className="job-meta">
           Your board is empty. Click <strong>Save</strong> on a job in the Jobs tab to start tracking it.
@@ -80,7 +114,13 @@ function Tracker() {
                 {COLUMN_LABELS[column]} <span className="count">{cards.length}</span>
               </h2>
               {cards.map((app) => (
-                <ApplicationCard key={app.id} app={app} onMove={moveTo} onSave={save} />
+                <ApplicationCard
+                  key={app.id}
+                  app={app}
+                  saving={savingIds.has(app.id)}
+                  onMove={moveTo}
+                  onSave={save}
+                />
               ))}
             </section>
           )
@@ -90,7 +130,7 @@ function Tracker() {
   )
 }
 
-function ApplicationCard({ app, onMove, onSave }) {
+function ApplicationCard({ app, saving, onMove, onSave }) {
   const [editing, setEditing] = useState(false)
   const [notes, setNotes] = useState(app.notes || '')
 
@@ -101,13 +141,14 @@ function ApplicationCard({ app, onMove, onSave }) {
 
   return (
     <article
-      className="app-card"
+      className={`app-card ${saving ? 'saving' : ''}`}
       draggable={!editing}
       onDragStart={(e) => e.dataTransfer.setData('text/plain', String(app.id))}
     >
       <h3>{app.job.title}</h3>
       <p className="job-meta">{app.job.company}</p>
       {app.applied_at && <p className="job-meta">Applied {formatDate(app.applied_at)}</p>}
+      {saving && <p className="job-meta">Saving…</p>}
 
       {editing ? (
         <div className="notes-edit">

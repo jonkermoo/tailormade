@@ -43,7 +43,7 @@ function JobFeed() {
   }, [])
 
   if (status === 'loading') return <p>Loading jobs…</p>
-  if (status === 'error') return <p>Couldn't load jobs. Is the API running?</p>
+  if (status === 'error') return <p className="error">Couldn't load jobs. Is the API running?</p>
   if (jobs.length === 0) return <p>No jobs yet.</p>
 
   return (

@@ -232,3 +232,17 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.app-card.saving {
+  opacity: 0.6;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #0969da;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
