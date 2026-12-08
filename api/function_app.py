@@ -10,6 +10,7 @@ import azure.functions as func
 from applications_api import bp as applications_bp
 from filters_api import bp as filters_bp
 from jobs_api import bp as jobs_bp
+from negotiate_api import bp as negotiate_bp
 from shared.http import json_response
 from tailor_api import bp as tailor_bp
 
@@ -18,6 +19,7 @@ app.register_functions(jobs_bp)
 app.register_functions(filters_bp)
 app.register_functions(applications_bp)
 app.register_functions(tailor_bp)
+app.register_functions(negotiate_bp)
 
 
 @app.route(route="health", methods=["GET"])

@@ -35,6 +35,7 @@ Status key: ✅ built · 🛠 planned
 | PUT | `/api/profile` | Save my base resume and profile | 3 | ✅ |
 | POST | `/api/tailor` | Tailor my resume to a job (text + PDF) | 3 | ✅ |
 | GET | `/api/resume-versions/{id}` | One tailored version, with a fresh PDF link | 3 | ✅ |
+| POST | `/api/negotiate` | Connect to live job alerts (SignalR) | 3 | ✅ |
 
 ## Jobs
 
@@ -219,6 +220,24 @@ Response, `201`:
 
 One of my tailored versions, in the same shape as the tailor response (plus `created_at`), with a fresh 24-hour `pdfUrl`. Use it for the tracker card's `resume_version_id`.
 
+## Live alerts
+
+### `POST /api/negotiate` ✅
+
+The SignalR client calls this by itself when you point it at `/api`:
+```js
+const connection = new signalR.HubConnectionBuilder().withUrl('/api').withAutomaticReconnect().build()
+connection.on('newMatch', (alert) => showToast(alert))
+await connection.start()
+```
+It returns `{ "url": "https://tailormade-signalr.service.signalr.net/client/?hub=alerts", "accessToken": "..." }`, a one-hour token for hub `alerts` tied to my `users.id`. So I only get my own alerts. `503` if SignalR isn't configured.
+
+The worker sends target `newMatch` with one object (see `worker/processor/alerts.py`):
+```json
+{ "jobId": 123, "title": "Software Engineer", "company": "Stripe", "city": "Seattle, WA",
+  "score": 84, "url": "https://...", "filterId": 7, "filterName": "New grad backend" }
+```
+
 ## Running it locally
 
 ```bash
@@ -239,4 +258,5 @@ On macOS, pyodbc needs `brew install unixodbc msodbcsql18` to reach Azure SQL. T
 | `SQL_CONNECTION_STRING` | everything except health (ODBC Driver 18 format) |
 | `BLOB_CONNECTION_STRING`, `BLOB_RESUMES_CONTAINER` (default `resumes`) | tailor PDFs and their links |
 | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION` (default `2024-10-21`) | tailor |
+| `AzureSignalRConnectionString` | negotiate (same value the worker uses) |
 | `DEV_AUTH_USER_ID` | local only: pretend to be this user. Never set it on Azure. |
