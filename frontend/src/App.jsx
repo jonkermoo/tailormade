@@ -2,16 +2,21 @@ import { useEffect, useState } from 'react'
 import JobFeed from './JobFeed.jsx'
 import Tracker from './Tracker.jsx'
 import Footer from './Footer.jsx'
+import ResumePage from './ResumePage.jsx'
 import Toasts from './Toasts.jsx'
 import { LOGIN_URL, LOGOUT_URL, getUser } from './auth.js'
 
 const TABS = {
   jobs: { label: 'Jobs' },
   tracker: { label: 'Tracker' },
-  resume: {
-    label: 'Resume',
-    body: 'Resume builder goes here: fill in your profile once, then tailor it to any job with one click.',
-  },
+  resume: { label: 'My resume' },
+}
+
+// The open tab lives in the URL hash (#jobs, #tracker, #resume) so other
+// parts of the app can link to a tab, e.g. the tailor's "add your resume" link
+function tabFromHash() {
+  const key = window.location.hash.slice(1)
+  return key in TABS ? key : 'jobs'
 }
 
 function App() {
@@ -80,9 +85,20 @@ function Landing({ error }) {
 }
 
 function SignedInApp() {
-  const [tab, setTab] = useState('jobs')
+  const [tab, setTabState] = useState(tabFromHash)
   const [focus, setFocus] = useState(null) // { jobId, url, seq } from an alert toast
   const [apiStatus, setApiStatus] = useState('checking...')
+
+  useEffect(() => {
+    const onHash = () => setTabState(tabFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  function setTab(key) {
+    setTabState(key)
+    if (window.location.hash !== `#${key}`) window.history.replaceState(null, '', `#${key}`)
+  }
 
   useEffect(() => {
     fetch('/api/health')
@@ -105,7 +121,7 @@ function SignedInApp() {
       <section className="panel">
         {tab === 'jobs' && <JobFeed focus={focus} />}
         {tab === 'tracker' && <Tracker />}
-        {tab === 'resume' && <p>{TABS.resume.body}</p>}
+        {tab === 'resume' && <ResumePage />}
       </section>
 
       <Toasts
