@@ -1,3 +1,5 @@
+import { isNoResumeError } from './profileApi.js'
+
 // "Tailor resume" button + result panel; state comes from useTailor().
 export function TailorButton({ tailor, compact = false }) {
   const loading = tailor.status === 'loading'
@@ -21,6 +23,21 @@ export function TailorButton({ tailor, compact = false }) {
 }
 
 export function TailorPanel({ tailor }) {
+  if (tailor.status === 'error' && isNoResumeError(tailor.errorStatus, tailor.error)) {
+    return (
+      <div className="tailor-panel error-panel" role="alert">
+        <p>You need a base resume before you can tailor one.</p>
+        <div className="tailor-actions">
+          <a className="button-link small" href="#resume">
+            Add your resume
+          </a>
+          <button type="button" className="secondary" onClick={tailor.close}>
+            Close
+          </button>
+        </div>
+      </div>
+    )
+  }
   if (tailor.status === 'error') {
     return (
       <div className="tailor-panel error-panel" role="alert">

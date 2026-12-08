@@ -4,7 +4,7 @@
 // normalizeTailor() accepts both the camelCase brief shape and the snake_case
 // shape in docs/api.md / Joshua's prompt (summary, skills, experience[].bullets,
 // missing_skills, pdf_url, resume_version_id), so the panel works with either.
-import { USE_MOCK, request } from './api.js'
+import { USE_MOCK, loadLocal, mockError, request } from './api.js'
 
 export function normalizeTailor(data) {
   const experience = data.experience || []
@@ -26,6 +26,10 @@ export function normalizeTailor(data) {
 
 async function mockTailor(jobId) {
   await new Promise((resolve) => setTimeout(resolve, 1200))
+  // Same rule as the API: no base resume, no tailoring
+  if (!loadLocal('tailormade.profile', {})?.resume?.content) {
+    throw mockError('Add your base resume first (PUT /api/profile)', 400)
+  }
   return {
     resume_version_id: 100 + Number(jobId),
     version: 1,
