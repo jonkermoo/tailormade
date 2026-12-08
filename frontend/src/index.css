@@ -354,3 +354,45 @@ button.primary,
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Sign-in */
+.user-menu {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 0.9rem;
+  color: #57606a;
+}
+
+.auth-link {
+  color: #0969da;
+  font-size: 0.9rem;
+}
+
+.tabs {
+  align-items: center;
+}
+
+.tabs .status {
+  margin-left: auto;
+}
+
+.landing h2 {
+  margin-top: 0;
+}
+
+.landing p {
+  color: #57606a;
+  max-width: 60ch;
+}
+
+.button-link {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: #0969da;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+}
