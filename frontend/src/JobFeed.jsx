@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { addApplication, getApplications } from './trackerApi.js'
 import FilterBar from './FilterBar.jsx'
 import { EMPTY_FILTERS, getJobs } from './filtersApi.js'
@@ -17,13 +17,14 @@ function jobScore(job) {
   return job.score ?? job.match_score ?? null
 }
 
-function JobFeed() {
+function JobFeed({ focus }) {
   const [jobs, setJobs] = useState([])
   const [status, setStatus] = useState('loading') // 'loading' | 'ready' | 'error'
   const [loadError, setLoadError] = useState(null)
   const [filters, setFilters] = useState(EMPTY_FILTERS)
   const [savedApps, setSavedApps] = useState(new Map()) // job id → application id
   const [saveError, setSaveError] = useState(null)
+  const handledFocus = useRef(null)
 
   useEffect(() => {
     // Know which jobs are already on the board so their button says "Saved"
@@ -46,6 +47,21 @@ function JobFeed() {
   }, [])
 
   useEffect(() => load(filters), [load, filters])
+
+  // An alert toast was clicked: scroll to that job, or open its posting if
+  // the current filters hide it
+  useEffect(() => {
+    if (!focus || status !== 'ready' || handledFocus.current === focus.seq) return
+    handledFocus.current = focus.seq
+    const card = document.getElementById(`job-${focus.jobId}`)
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      card.classList.add('highlight')
+      setTimeout(() => card.classList.remove('highlight'), 2500)
+    } else if (focus.url) {
+      window.open(focus.url, '_blank', 'noopener')
+    }
+  }, [focus, status])
 
   async function saveJob(job) {
     setSaveError(null)
