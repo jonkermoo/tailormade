@@ -33,11 +33,32 @@ GO
 IF OBJECT_ID('dbo.job_scores') IS NULL
 CREATE TABLE job_scores (
     job_id          BIGINT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
-    filter_id       INT NOT NULL REFERENCES saved_filters(id),
+    filter_id       INT NOT NULL
+        CONSTRAINT fk_job_scores_filter REFERENCES saved_filters(id) ON DELETE CASCADE,
     score           TINYINT NOT NULL CHECK (score <= 100),
     scored_at       DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_job_scores PRIMARY KEY (job_id, filter_id)
 );
+GO
+-- If job_scores already existed with a filter FK that doesn't cascade, swap just
+-- that constraint (whatever it is named) so deleting a saved filter works.
+-- Drops no table and deletes no rows.
+DECLARE @fk SYSNAME = (
+    SELECT TOP 1 fk.name
+    FROM sys.foreign_keys fk
+    JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+    WHERE fk.parent_object_id = OBJECT_ID('dbo.job_scores')
+      AND fk.referenced_object_id = OBJECT_ID('dbo.saved_filters')
+      AND COL_NAME(fkc.parent_object_id, fkc.parent_column_id) = 'filter_id'
+      AND fk.delete_referential_action <> 1);   -- 1 = CASCADE
+IF @fk IS NOT NULL
+    EXEC ('ALTER TABLE dbo.job_scores DROP CONSTRAINT ' + QUOTENAME(@fk));
+IF OBJECT_ID('dbo.job_scores') IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM sys.foreign_keys
+    WHERE parent_object_id = OBJECT_ID('dbo.job_scores')
+      AND referenced_object_id = OBJECT_ID('dbo.saved_filters'))
+    ALTER TABLE dbo.job_scores ADD CONSTRAINT fk_job_scores_filter
+        FOREIGN KEY (filter_id) REFERENCES saved_filters(id) ON DELETE CASCADE;
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_job_scores_filter')
 CREATE INDEX ix_job_scores_filter ON job_scores (filter_id, score DESC);

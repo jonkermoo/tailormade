@@ -57,7 +57,8 @@ CREATE TABLE saved_filters (
 -- One score per job per saved filter; the feed's "min score" uses MAX(score)
 CREATE TABLE job_scores (
     job_id          BIGINT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
-    filter_id       INT NOT NULL REFERENCES saved_filters(id),
+    filter_id       INT NOT NULL
+        CONSTRAINT fk_job_scores_filter REFERENCES saved_filters(id) ON DELETE CASCADE,
     score           TINYINT NOT NULL CHECK (score <= 100),
     scored_at       DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
     CONSTRAINT pk_job_scores PRIMARY KEY (job_id, filter_id)
