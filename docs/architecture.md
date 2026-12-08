@@ -1,5 +1,68 @@
 # Architecture
 
+## As built (December 2026)
+
+```mermaid
+flowchart LR
+    user([Browser])
+    gh[GitHub repo<br/>jonkermoo/tailormade]
+
+    subgraph actions[GitHub Actions]
+        swawf[swa.yml<br/>build on PR, deploy on main]
+        wkwf[worker.yml<br/>pytest, deploy on main]
+    end
+
+    subgraph swa[Static Web App tailormade-swa · Free · centralus]
+        react[React app<br/>frontend/ → dist]
+        api[Managed API, Python<br/>api/ : jobs, filters,<br/>applications, tailor]
+        auth[GitHub sign-in<br/>/.auth/login/github]
+    end
+
+    subgraph worker[Function App tailormadefunction · Flex Consumption · belgiumcentral]
+        crawl[crawl_jobs<br/>timer, daily]
+        proc[process_job<br/>queue trigger]
+    end
+
+    subgraph storage[Storage tailormadeblob]
+        raw[(Blob raw-crawls)]
+        resumes[(Blob resumes)]
+        queue[[Queue jobs-to-process]]
+    end
+
+    sql[(Azure SQL tailormade-db<br/>free offer, serverless · centralus)]
+    openai[Azure OpenAI tailormade-openai<br/>centralus]
+    signalr[SignalR Service<br/>Free, serverless]
+    sources[Greenhouse · Lever · Adzuna APIs]
+    mi[Managed identity<br/>tailormade-gh-deploy<br/>OIDC federated credential]
+
+    user -->|HTTPS| react
+    user --> auth
+    react -->|/api/*, signed in| api
+    api --> sql
+    api -->|tailor prompt| openai
+    api -->|resume PDF| resumes
+    user -. live alerts .- signalr
+
+    crawl --> sources
+    crawl --> raw
+    crawl --> queue
+    queue --> proc
+    proc --> sql
+    proc -->|score ≥ 70| signalr
+
+    gh --> swawf
+    gh --> wkwf
+    swawf -->|deployment token| swa
+    wkwf -->|azure/login| mi
+    mi -->|Website Contributor| worker
+```
+
+Everything is in resource group `tailormade` on the Azure for Students subscription. Storage and the worker are in belgiumcentral; SQL, the Static Web App, OpenAI and the deploy identity are in centralus. `infra/main.bicep` describes the same resources.
+
+Sign-in: `/api/*` needs the `authenticated` role (GitHub login) except `/api/health`. The API reads the user from the `x-ms-client-principal` header that Static Web Apps adds.
+
+## Original design
+
 ![Architecture diagram](architecture/tailormade-architecture.png)
 
 ## Following one job through the system
