@@ -27,8 +27,26 @@ export function jobsQuery(filters) {
   return qs ? `/api/jobs?${qs}` : '/api/jobs'
 }
 
+const MOCK_JOBS = [
+  { id: 1, company: 'GitLab', title: 'Backend Engineer (Python)', location: 'Remote, US', is_remote: true, score: 84, source: 'greenhouse', posted_at: '2026-12-01T17:15:00Z', url: 'https://about.gitlab.com/jobs' },
+  { id: 2, company: 'NASA', title: 'IT Specialist (Data Management)', location: 'Greenbelt, MD', is_remote: false, score: 72, source: 'usajobs', posted_at: '2026-12-03T12:00:00Z', url: 'https://www.usajobs.gov' },
+  { id: 3, company: 'Acme Analytics', title: 'Junior Data Analyst', location: 'Seattle, WA', is_remote: false, score: 55, source: 'adzuna', posted_at: '2026-12-05T09:30:00Z', url: 'https://www.adzuna.com' },
+]
+
+function mockJobs(filters) {
+  const has = (text, part) => !part || (text || '').toLowerCase().includes(part.trim().toLowerCase())
+  const jobs = MOCK_JOBS.filter(
+    (job) =>
+      has(job.title, filters.q) &&
+      has(job.location, filters.location) &&
+      (filters.minScore === '' || job.score >= Number(filters.minScore)) &&
+      (!filters.source || job.source === filters.source),
+  )
+  return { count: jobs.length, jobs }
+}
+
 export function getJobs(filters) {
-  return request(jobsQuery(filters))
+  return USE_MOCK ? Promise.resolve(mockJobs(filters)) : request(jobsQuery(filters))
 }
 
 function toSaved(name, filters) {
