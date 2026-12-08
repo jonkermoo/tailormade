@@ -14,6 +14,7 @@ class FakeRepo:
         self.jobs = {}       # id -> job
         self.sources = []    # (job_id, source, source_job_id)
         self.touched = []
+        self.scores = {}     # (job_id, filter_id) -> score
 
     def find_job_id(self, dedupe_hash):
         for job_id, job in self.jobs.items():
@@ -34,6 +35,16 @@ class FakeRepo:
 
     def insert_source(self, job_id, job, now):
         self.sources.append((job_id, job["source"], job["source_job_id"]))
+
+    def get_job_scores(self, job_id):
+        return {f: s for (j, f), s in self.scores.items() if j == job_id}
+
+    def insert_job_score(self, job_id, filter_id, score):
+        assert (job_id, filter_id) not in self.scores
+        self.scores[(job_id, filter_id)] = score
+
+    def update_job_score(self, job_id, filter_id, score):
+        self.scores[(job_id, filter_id)] = max(score, self.scores[(job_id, filter_id)])
 
 
 STRIPE_GH = make_job("greenhouse", 101, "Stripe, Inc.", "Software Engineer, Payments",
