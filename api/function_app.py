@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import azure.functions as func
 
+from applications_api import bp as applications_bp
 from filters_api import bp as filters_bp
 from jobs_api import bp as jobs_bp
 from shared.http import json_response
@@ -14,6 +15,7 @@ from shared.http import json_response
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 app.register_functions(jobs_bp)
 app.register_functions(filters_bp)
+app.register_functions(applications_bp)
 
 
 @app.route(route="health", methods=["GET"])
