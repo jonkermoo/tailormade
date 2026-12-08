@@ -22,19 +22,24 @@ jobs:
       - run: pytest -q
 
   deploy:
-    # Turned on once the Function App exists in Azure.
-    # Needs secrets AZURE_FUNCTIONAPP_NAME and AZURE_FUNCTIONAPP_PUBLISH_PROFILE.
-    if: false
+    # Deploys to the Flex Consumption app with OIDC (user-assigned identity
+    # tailormade-gh-deploy, federated on refs/heads/main). No publish profile.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: azure/login@v2
         with:
-          python-version: '3.11'
-      - run: pip install -r worker/requirements.txt --target worker/.python_packages/lib/site-packages
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - uses: Azure/functions-action@v1
         with:
-          app-name: ${{ secrets.AZURE_FUNCTIONAPP_NAME }}
+          app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
           package: worker
-          publish-profile: ${{ secrets.AZURE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          sku: flexconsumption
+          remote-build: true
