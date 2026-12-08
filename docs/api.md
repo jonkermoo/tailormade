@@ -202,6 +202,10 @@ Response, `201`:
   "text": "SUMMARY\nInformation Science student...\n\nSKILLS\nPython, SQL\n\nEXPERIENCE\nData Intern, Greenway Foods (Jun 2024 - Aug 2024)\n- Wrote SQL queries powering weekly sales reports",
   "pdfUrl": "https://tailormadeblob.blob.core.windows.net/resumes/7/55.pdf?<read-only SAS, 24 h>",
   "missingSkills": ["Docker", "Kubernetes"],
+  "summary": "Information Science student...",
+  "skills": ["Python", "SQL"],
+  "experience": [ { "title": "Data Intern", "company": "Greenway Foods", "dates": "Jun 2024 - Aug 2024", "bullets": ["..."] } ],
+  "missing_skills": ["Docker", "Kubernetes"],
   "tailored": {
     "summary": "Information Science student...",
     "skills": ["Python", "SQL"],
@@ -211,6 +215,7 @@ Response, `201`:
 }
 ```
 
+- `summary`, `skills`, `experience` and `missing_skills` are at the top level (what the frontend reads) and also inside `tailored`.
 - **The text always comes back.** If the PDF or the upload fails, `pdfUrl` is `null` and everything else is still saved and returned.
 - **Guardrail:** the prompt only lets the model reword facts from the resume. On top of that, the API drops any experience entry whose company isn't in the resume text, so a made-up employer can't reach the PDF. Skills the job wants that the resume lacks go in `missingSkills` (not printed on the PDF).
 - Errors: `400` no base resume yet / bad `jobId`; `404` job or application not found (or not mine); `502` the model failed or sent unusable JSON twice; `503` the model isn't configured or is rate limited.
@@ -218,7 +223,7 @@ Response, `201`:
 
 ### `GET /api/resume-versions/{id}` ✅
 
-One of my tailored versions, in the same shape as the tailor response (plus `created_at`), with a fresh 24-hour `pdfUrl`. Use it for the tracker card's `resume_version_id`.
+One of my tailored versions: `versionId, jobId, applicationId, text, pdfUrl, missingSkills, tailored, created_at` (the tailored fields are only inside `tailored` here), with a fresh 24-hour `pdfUrl`. Use it for the tracker card's `resume_version_id`.
 
 ## Live alerts
 

@@ -78,6 +78,11 @@ def test_happy_path(tailor_env):
     assert body["applicationId"] == 12          # found the card for this job
     assert body["pdfUrl"] == "https://blob/7/55.pdf?sas"
     assert body["missingSkills"] == ["Docker", "Kubernetes"]
+    # Tailored fields at the top level too, for the frontend's normalizeTailor
+    assert body["summary"] == GOOD["summary"]
+    assert body["skills"] == ["Python", "SQL"]
+    assert body["missing_skills"] == ["Docker", "Kubernetes"]
+    assert body["experience"] == body["tailored"]["experience"]
     assert "Wrote SQL reports" in body["text"]
     # Guardrail removed the invented employer
     assert [r["company"] for r in body["tailored"]["experience"]] == ["Greenway Foods"]
