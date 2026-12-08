@@ -1,6 +1,7 @@
 """Data access for the queue processor.
 
-Talks to the jobs, job_sources and saved_filters tables from db/schema.sql.
+Talks to the jobs, job_sources, saved_filters and job_scores tables from
+db/schema.sql.
 
 Where the connection comes from:
 - SQL_CONNECTION_STRING set  -> Azure SQL through pyodbc (production).
@@ -22,7 +23,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_SQLITE_PATH = Path(__file__).resolve().parent.parent / ".local" / "tailormade.db"
 
-# SQLite version of the three tables the processor needs. Column names and
+# SQLite version of the tables the processor needs. Column names and
 # constraints match db/schema.sql so the code works unchanged on Azure SQL.
 SQLITE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -56,6 +57,13 @@ CREATE TABLE IF NOT EXISTS saved_filters (
     min_score       INTEGER NOT NULL DEFAULT 70,
     alerts_enabled  INTEGER NOT NULL DEFAULT 1,
     created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS job_scores (
+    job_id          INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    filter_id       INTEGER NOT NULL,
+    score           INTEGER NOT NULL CHECK (score <= 100),
+    scored_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (job_id, filter_id)
 );
 """
 
@@ -119,6 +127,25 @@ class JobRepository:
             "FROM saved_filters WHERE alerts_enabled = 1")
         names = [c[0] for c in cur.description]
         return [dict(zip(names, row)) for row in cur.fetchall()]
+
+    # job_scores
+
+    def get_job_scores(self, job_id):
+        cur = self.conn.cursor()
+        cur.execute("SELECT filter_id, score FROM job_scores WHERE job_id = ?", (job_id,))
+        return {row[0]: int(row[1]) for row in cur.fetchall()}
+
+    def insert_job_score(self, job_id, filter_id, score):
+        self.conn.cursor().execute(
+            "INSERT INTO job_scores (job_id, filter_id, score) VALUES (?,?,?)",
+            (job_id, filter_id, score))
+
+    def update_job_score(self, job_id, filter_id, score):
+        # "score < ?" keeps the highest even if another worker wrote meanwhile
+        self.conn.cursor().execute(
+            "UPDATE job_scores SET score = ?, scored_at = CURRENT_TIMESTAMP "
+            "WHERE job_id = ? AND filter_id = ? AND score < ?",
+            (score, job_id, filter_id, score))
 
     def commit(self):
         self.conn.commit()

@@ -5,16 +5,18 @@ crawl_jobs (timer, once a day at 13:00 UTC)
     -> one message per job to Queue Storage (queue: jobs-to-process)
 process_job (queue trigger)
     -> dedupe hash -> upsert into Azure SQL -> score against saved filters
-    -> (next) push live alert
+    -> live alert over SignalR (hub "alerts", target "newMatch") when a job
+       newly reaches a filter's min_score (see processor/alerts.py)
 """
 import json
+import os
 import typing
 import logging
 
 import azure.functions as func
 
 from crawler.run import crawl
-from processor import db, pipeline
+from processor import alerts, db, pipeline
 
 app = func.FunctionApp()
 
@@ -43,7 +45,8 @@ def process_job(msg: func.QueueMessage) -> None:
     job = json.loads(msg.get_body().decode("utf-8"))
     repo = db.connect()
     try:
-        result = pipeline.process_job(repo, job, pipeline.load_filters(repo))
+        filters = pipeline.load_filters(repo)
+        result = pipeline.process_job(repo, job, filters)
         repo.commit()
     except Exception:
         repo.rollback()
@@ -53,4 +56,14 @@ def process_job(msg: func.QueueMessage) -> None:
     logging.info("%s job %d: %s | %s | %s (best score %s)",
                  result.status, result.job_id, job["company"], job["title"],
                  job["location"], result.best_score)
-    # TODO: send a SignalR message when a new job beats a filter's min_score
+
+    # After the commit, so an alert never points at a job that was rolled back
+    matches = alerts.build_alerts(result, filters)
+    if not matches:
+        return
+    conn_str = os.environ.get(alerts.CONNECTION_SETTING)
+    if not conn_str:
+        logging.info("%d alert(s) not sent: %s not set", len(matches), alerts.CONNECTION_SETTING)
+        return
+    sent = alerts.send_alerts(matches, conn_str)
+    logging.info("Sent %d/%d SignalR alert(s) for job %d", sent, len(matches), result.job_id)
