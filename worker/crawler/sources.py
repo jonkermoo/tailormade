@@ -4,6 +4,8 @@ We only use official, public APIs (no scraping):
 - Greenhouse job boards: https://boards-api.greenhouse.io/v1/boards/{board}/jobs
 - Lever postings:        https://api.lever.co/v0/postings/{company}?mode=json
 - Adzuna search API:     https://developer.adzuna.com (needs a free app id + key)
+- USAJobs search API:    https://developer.usajobs.gov (needs a free API key and
+                         the email it was registered with, sent as User-Agent)
 
 Each source has a parse_* function (pure, easy to unit test) and a
 fetch_* function that does the HTTP call and hands the payload to parse_*.
@@ -17,8 +19,8 @@ from .normalize import make_job
 TIMEOUT_SECONDS = 20
 
 
-def _get_json(url, params=None):
-    resp = requests.get(url, params=params, timeout=TIMEOUT_SECONDS)
+def _get_json(url, params=None, headers=None):
+    resp = requests.get(url, params=params, headers=headers, timeout=TIMEOUT_SECONDS)
     resp.raise_for_status()
     return resp.json()
 
@@ -105,3 +107,50 @@ def fetch_adzuna(app_id, app_key, what, country="us", results=50):
         },
     )
     return payload, parse_adzuna(payload)
+
+
+# USAJobs
+
+USAJOBS_URL = "https://data.usajobs.gov/api/search"
+
+
+def _usajobs_location(desc):
+    """One city when the posting has one, else USAJobs' display text
+    ("Multiple Locations", "Anywhere in the U.S. (remote job)")."""
+    places = desc.get("PositionLocation") or []
+    if len(places) == 1 and places[0].get("LocationName"):
+        return places[0]["LocationName"]
+    return desc.get("PositionLocationDisplay")
+
+
+def parse_usajobs(payload):
+    jobs = []
+    items = (payload.get("SearchResult") or {}).get("SearchResultItems") or []
+    for item in items:
+        desc = item.get("MatchedObjectDescriptor") or {}
+        details = (desc.get("UserArea") or {}).get("Details") or {}
+        apply_urls = desc.get("ApplyURI") or []
+        jobs.append(make_job(
+            source="usajobs",
+            source_job_id=item.get("MatchedObjectId") or desc.get("PositionID"),
+            company=desc.get("OrganizationName") or desc.get("DepartmentName"),
+            title=desc.get("PositionTitle"),
+            location=_usajobs_location(desc),
+            url=desc.get("PositionURI") or (apply_urls[0] if apply_urls else None),
+            posted_at=desc.get("PublicationStartDate"),
+            description=details.get("JobSummary") or desc.get("QualificationSummary") or "",
+        ))
+    return jobs
+
+
+def fetch_usajobs(api_key, user_agent, keyword, days=1, results=100):
+    payload = _get_json(
+        USAJOBS_URL,
+        {"Keyword": keyword, "DatePosted": days, "ResultsPerPage": results},
+        headers={
+            "Host": "data.usajobs.gov",
+            "User-Agent": user_agent,
+            "Authorization-Key": api_key,
+        },
+    )
+    return payload, parse_usajobs(payload)

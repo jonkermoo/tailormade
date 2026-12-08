@@ -11,6 +11,11 @@ from . import sources
 
 log = logging.getLogger(__name__)
 
+# Sources queried by keyword already. Federal titles ("IT Specialist
+# (APPSW)", "Computer Scientist") rarely contain CRAWL_KEYWORDS, so the
+# title filter would throw most of them away.
+SEARCHED_SOURCES = {"usajobs"}
+
 
 def _csv_setting(name, default=""):
     return [v.strip() for v in os.environ.get(name, default).split(",") if v.strip()]
@@ -49,6 +54,15 @@ def crawl():
     else:
         log.info("Adzuna skipped: ADZUNA_APP_ID / ADZUNA_APP_KEY not set")
 
+    usajobs_key = os.environ.get("USAJOBS_API_KEY")
+    usajobs_agent = os.environ.get("USAJOBS_USER_AGENT")  # the email the key is registered to
+    if usajobs_key and usajobs_agent:
+        for keyword in _csv_setting("USAJOBS_KEYWORDS", "software,data,information technology"):
+            calls.append(("usajobs", keyword,
+                          lambda k=keyword: sources.fetch_usajobs(usajobs_key, usajobs_agent, k)))
+    else:
+        log.info("USAJobs skipped: USAJOBS_API_KEY / USAJOBS_USER_AGENT not set")
+
     for source, target, fetch in calls:
         try:
             payload, found = fetch()
@@ -56,7 +70,10 @@ def crawl():
             log.warning("%s/%s failed: %s", source, target, exc)
             snapshot["errors"].append({"source": source, "target": target, "error": str(exc)})
             continue
-        kept = [j for j in found if _matches_keywords(j, keywords)]
+        if source in SEARCHED_SOURCES:
+            kept = found
+        else:
+            kept = [j for j in found if _matches_keywords(j, keywords)]
         log.info("%s/%s: %d jobs (%d after keyword filter)", source, target, len(found), len(kept))
         snapshot["sources"].append({"source": source, "target": target, "payload": payload})
         jobs.extend(kept)

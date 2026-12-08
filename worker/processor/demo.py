@@ -41,6 +41,8 @@ def jobs_from_snapshot(snapshot):
             jobs += sources.parse_lever(target, payload)
         elif source == "adzuna":
             jobs += sources.parse_adzuna(payload)
+        elif source == "usajobs":
+            jobs += sources.parse_usajobs(payload)
     return jobs
 
 
