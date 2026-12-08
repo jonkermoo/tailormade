@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { STATUSES, getApplications, updateApplication } from './trackerApi.js'
+import { TailorButton, TailorPanel } from './Tailor.jsx'
+import { useTailor } from './useTailor.js'
 
 const COLUMN_LABELS = {
   saved: 'Saved',
@@ -120,6 +122,19 @@ function Tracker() {
                   saving={savingIds.has(app.id)}
                   onMove={moveTo}
                   onSave={save}
+                  onTailored={(result) =>
+                    setApplications((apps) =>
+                      apps.map((a) =>
+                        a.id === app.id
+                          ? {
+                              ...a,
+                              resume_version_id: result.versionId ?? a.resume_version_id,
+                              resume_version: result.version ?? a.resume_version,
+                            }
+                          : a,
+                      ),
+                    )
+                  }
                 />
               ))}
             </section>
@@ -130,7 +145,8 @@ function Tracker() {
   )
 }
 
-function ApplicationCard({ app, saving, onMove, onSave }) {
+function ApplicationCard({ app, saving, onMove, onSave, onTailored }) {
+  const tailor = useTailor({ jobId: app.job.id, applicationId: app.id, onTailored })
   const [editing, setEditing] = useState(false)
   const [notes, setNotes] = useState(app.notes || '')
 
@@ -149,6 +165,7 @@ function ApplicationCard({ app, saving, onMove, onSave }) {
       <p className="job-meta">{app.job.company}</p>
       {app.applied_at && <p className="job-meta">Applied {formatDate(app.applied_at)}</p>}
       {saving && <p className="job-meta">Saving…</p>}
+      <ResumeVersion app={app} />
 
       {editing ? (
         <div className="notes-edit">
@@ -189,7 +206,33 @@ function ApplicationCard({ app, saving, onMove, onSave }) {
           </option>
         ))}
       </select>
+
+      <TailorButton tailor={tailor} compact />
+      <TailorPanel tailor={tailor} />
     </article>
+  )
+}
+
+// The API may send resume_version_id, a version number, or a nested object
+function ResumeVersion({ app }) {
+  const nested = typeof app.resume_version === 'object' ? app.resume_version : null
+  const number = nested?.version ?? (typeof app.resume_version === 'number' ? app.resume_version : null)
+  const id = nested?.id ?? app.resume_version_id
+  const pdfUrl = nested?.pdf_url ?? app.pdf_url
+  if (number == null && id == null) return <p className="job-meta">Resume: base</p>
+  const label = number != null ? `v${number}` : `#${id}`
+  return (
+    <p className="job-meta resume-version">
+      Resume {label}
+      {pdfUrl && (
+        <>
+          {' · '}
+          <a href={pdfUrl} target="_blank" rel="noreferrer">
+            PDF
+          </a>
+        </>
+      )}
+    </p>
   )
 }
 
