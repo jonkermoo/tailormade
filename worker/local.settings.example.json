@@ -9,6 +9,9 @@
     "ADZUNA_APP_ID": "",
     "ADZUNA_APP_KEY": "",
     "ADZUNA_QUERY": "software engineer",
+    "USAJOBS_API_KEY": "",
+    "USAJOBS_USER_AGENT": "",
+    "USAJOBS_KEYWORDS": "software,data,information technology",
     "SQL_CONNECTION_STRING": "",
     "LOCAL_SQLITE_PATH": ""
   }
