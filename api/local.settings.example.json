@@ -4,6 +4,12 @@
     "FUNCTIONS_WORKER_RUNTIME": "python",
     "AzureWebJobsStorage": "",
     "SQL_CONNECTION_STRING": "Driver={ODBC Driver 18 for SQL Server};Server=tcp:<server>.database.windows.net,1433;Database=tailormade-db;Uid=<user>;Pwd=<password>;Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30;",
+    "BLOB_CONNECTION_STRING": "",
+    "BLOB_RESUMES_CONTAINER": "resumes",
+    "AZURE_OPENAI_ENDPOINT": "https://tailormade-openai.openai.azure.com/",
+    "AZURE_OPENAI_KEY": "",
+    "AZURE_OPENAI_DEPLOYMENT": "gpt-4.1-mini",
+    "AZURE_OPENAI_API_VERSION": "2024-10-21",
     "DEV_AUTH_USER_ID": ""
   }
 }

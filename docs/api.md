@@ -231,3 +231,12 @@ pytest              # tests use a fake database, no SQL server needed
 ```
 
 On macOS, pyodbc needs `brew install unixodbc msodbcsql18` to reach Azure SQL. The tests don't.
+
+## App settings the API reads
+
+| Setting | Used by |
+|---|---|
+| `SQL_CONNECTION_STRING` | everything except health (ODBC Driver 18 format) |
+| `BLOB_CONNECTION_STRING`, `BLOB_RESUMES_CONTAINER` (default `resumes`) | tailor PDFs and their links |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_DEPLOYMENT`, `AZURE_OPENAI_API_VERSION` (default `2024-10-21`) | tailor |
+| `DEV_AUTH_USER_ID` | local only: pretend to be this user. Never set it on Azure. |
