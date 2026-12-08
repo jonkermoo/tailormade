@@ -51,8 +51,9 @@ DECLARE @fk SYSNAME = (
       AND fk.referenced_object_id = OBJECT_ID('dbo.saved_filters')
       AND COL_NAME(fkc.parent_object_id, fkc.parent_column_id) = 'filter_id'
       AND fk.delete_referential_action <> 1);   -- 1 = CASCADE
+DECLARE @sql NVARCHAR(400) = N'ALTER TABLE dbo.job_scores DROP CONSTRAINT ' + QUOTENAME(@fk);
 IF @fk IS NOT NULL
-    EXEC ('ALTER TABLE dbo.job_scores DROP CONSTRAINT ' + QUOTENAME(@fk));
+    EXEC (@sql);
 IF OBJECT_ID('dbo.job_scores') IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM sys.foreign_keys
     WHERE parent_object_id = OBJECT_ID('dbo.job_scores')
