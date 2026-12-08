@@ -10,9 +10,10 @@ Status key: ✅ built · 🛠 planned
 
 - **Base URL:** `/api` (locally `http://localhost:7071/api`; the Vite dev server forwards `/api` there, so the frontend can just call `/api/...`)
 - **Format:** JSON in, JSON out
-- **Who's calling:** Static Web Apps handles login. Every request after sign-in carries the user in the `x-ms-client-principal` header, and the API uses that to find the row in `users`. Users only ever see their own filters, applications and resumes.
+- **Who's calling:** Static Web Apps handles login. Every request after sign-in carries the user in the `x-ms-client-principal` header (base64 JSON with `userId`), and the API uses that to find, or on the first visit create, the row in `users` (`users.auth_user_id`). Users only ever see their own filters, applications and resumes. Without the header the API answers `401`, except locally: under `func start` (or with `DEV_AUTH_USER_ID` set) it uses a fixed dev user.
+- **Database:** Azure SQL through `pyodbc` and ODBC Driver 18 (preinstalled on the Functions Python 3.11 Linux image that SWA managed functions run on). App setting `SQL_CONNECTION_STRING`. If the serverless database is still waking up, the API answers `503` with `"The database is waking up. Try again in a minute."`
 - **Field names** match the columns in `db/schema.sql` (snake_case).
-- **Errors** always look like this, with a matching status code (400, 401, 404, 500):
+- **Errors** always look like this, with a matching status code (400, 401, 404, 409, 500, 502, 503):
   ```json
   { "error": "Job 42 not found" }
   ```
@@ -22,10 +23,11 @@ Status key: ✅ built · 🛠 planned
 | Method | Path | What it does | Sprint | Status |
 |---|---|---|---|---|
 | GET | `/api/health` | Check the API is up | 0 | ✅ |
-| GET | `/api/jobs` | Job feed, with search and filters | 0–1 | ✅ (sample data) |
-| GET | `/api/jobs/{id}` | One job, with full description | 1 | 🛠 |
-| GET | `/api/filters` | List my saved filters | 2 | 🛠 |
-| POST | `/api/filters` | Save a new filter | 2 | 🛠 |
+| GET | `/api/jobs` | Job feed, with search, filters and paging | 0–1 | ✅ |
+| GET | `/api/jobs/{id}` | One job, with full description | 1 | ✅ |
+| GET | `/api/filters` | List my saved filters | 2 | ✅ |
+| POST | `/api/filters` | Save a new filter | 2 | ✅ |
+| GET · PATCH · DELETE | `/api/filters/{id}` | One saved filter: read, change, delete | 2 | ✅ |
 | GET | `/api/applications` | My tracker board | 2 | 🛠 |
 | POST | `/api/applications` | Add a job to my board | 2 | 🛠 |
 | PATCH | `/api/applications/{id}` | Move a card / edit notes | 2 | 🛠 |
@@ -37,19 +39,26 @@ Status key: ✅ built · 🛠 planned
 
 ### `GET /api/jobs` ✅
 
-The main feed. Newest first.
+The main feed, read from Azure SQL (`jobs` joined to the first row in `job_sources`). Newest first.
 
-| Query param | Example | Meaning | Status |
-|---|---|---|---|
-| `q` | `engineer` | Title contains this (case-insensitive) | ✅ |
-| `filterId` | `3` | Apply one of my saved filters | 🛠 |
-| `location` | `Seattle` | Location contains this | 🛠 |
-| `remote` | `true` | Remote jobs only | 🛠 |
+| Query param | Example | Meaning |
+|---|---|---|
+| `q` | `data engineer` | Every word must appear in the title or company (case-insensitive) |
+| `location` | `Seattle` | Location contains this |
+| `remote` | `true` | `true` = remote jobs only, `false` = on-site only |
+| `source` | `greenhouse,lever` | Found on one of these sources |
+| `minScore` | `70` | Score each job 0–100 and keep only jobs at or above this (see below) |
+| `filterId` | `3` | Score against one of my saved filters, using its `min_score` unless `minScore` is given |
+| `page` | `1` | Page number, from 1 (default 1) |
+| `pageSize` | `20` | Jobs per page, 1–100 (default 20) |
 
 Response:
 ```json
 {
   "count": 1,
+  "total": 214,
+  "page": 1,
+  "pageSize": 20,
   "jobs": [
     {
       "id": 3,
@@ -58,41 +67,56 @@ Response:
       "location": "Remote, US",
       "is_remote": true,
       "posted_at": "2026-10-29T17:15:00Z",
-      "url": "https://about.gitlab.com/jobs"
+      "source": "greenhouse",
+      "url": "https://boards.greenhouse.io/gitlab/jobs/123"
     }
   ]
 }
 ```
 
-`url` comes from `job_sources` (the first place we found the job). Right now the data comes from `api/sample_jobs.json`. Once Ebulo's seed data and filter query are in, it switches to Azure SQL with the same response shape, so the frontend doesn't change.
+- `count` is the number of jobs on this page; `total` is how many match across all pages.
+- `posted_at` falls back to when we first saw the job if the source gave no date.
+- `url` and `source` come from `job_sources` (the first place we found the job).
 
-### `GET /api/jobs/{id}` 🛠
+**Scoring.** With `minScore` or `filterId`, each job also has a `score` (0–100), and the list is sorted best match first. The score uses the same weights as the worker's alerts: keywords 40, location 25, recency 20, seniority 15. Without a saved filter, the keywords are the words in `q` and the location is `location`; in this mode `q` and `location` rank jobs instead of excluding them. The newest 500 jobs (after `source` and remote filters) are scored.
 
-Same fields as above, plus `description` (the full posting text the tailor needs).
+### `GET /api/jobs/{id}` ✅
+
+Same fields as above, plus `description` (the full posting text the tailor needs) and `sources`, every place we found the job:
+```json
+{ "id": 3, "...": "...", "description": "We are looking for...",
+  "sources": [ { "source": "greenhouse", "url": "https://..." }, { "source": "adzuna", "url": "https://..." } ] }
+```
 
 ## Saved filters
 
-### `GET /api/filters` 🛠
+Stored in the `saved_filters` table. The worker reads the same rows to send alerts when a new job scores at least `min_score`. A user only ever sees and changes their own filters; someone else's filter id returns `404`.
 
+A filter looks like this:
 ```json
 {
-  "filters": [
-    {
-      "id": 1,
-      "name": "Junior backend",
-      "keywords": "backend,python",
-      "locations": "Seattle,Remote",
-      "remote_only": false,
-      "min_score": 70,
-      "alerts_enabled": true
-    }
-  ]
+  "id": 1,
+  "name": "Junior backend",
+  "keywords": "backend,python",
+  "locations": "Seattle,Remote",
+  "remote_only": false,
+  "min_score": 70,
+  "alerts_enabled": true,
+  "created_at": "2026-12-07T23:00:00Z"
 }
 ```
 
-### `POST /api/filters` 🛠
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/filters` | – | `{ "filters": [ filter, ... ] }`, oldest first |
+| POST | `/api/filters` | filter fields without `id`; only `name` is required | the new filter, `201` |
+| GET | `/api/filters/{id}` | – | the filter |
+| PATCH (or PUT) | `/api/filters/{id}` | only the fields that change | the updated filter |
+| DELETE | `/api/filters/{id}` | – | `{ "deleted": 1 }` |
 
-Body: the same fields minus `id`. Only `name` is required; the rest use the database defaults (`min_score` 70, alerts on). Returns the new filter with its `id` and a `201`.
+- `keywords` and `locations` may be sent as a comma-separated string or as a list (`["backend", "python"]`); they always come back as a string.
+- Defaults: `remote_only` false, `min_score` 70, `alerts_enabled` true.
+- Limits: `name` 1–100 characters, `keywords`/`locations` up to 500, `min_score` 0–100.
 
 ## Application tracker
 
@@ -155,9 +179,15 @@ Response:
 
 If the model sends back broken JSON, the API retries once, then returns a `502` with a clear error instead of crashing.
 
-## What I need from teammates
+## Running it locally
 
-- **Ebulo:** seed data and the saved-filter query, so `/api/jobs` can move to SQL
-- **Joshua:** the tailoring prompt
-- **Johnny:** the Azure SQL connection details and the Azure OpenAI deployment
-- **Ayomide:** tell me if any of these shapes don't work for a screen, before I build it
+```bash
+cd api
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp local.settings.example.json local.settings.json   # fill in SQL_CONNECTION_STRING
+func start          # http://localhost:7071/api, signed in as the dev user
+pytest              # tests use a fake database, no SQL server needed
+```
+
+On macOS, pyodbc needs `brew install unixodbc msodbcsql18` to reach Azure SQL. The tests don't.
