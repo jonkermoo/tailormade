@@ -1,21 +1,28 @@
 <!DOCTYPE html>
 <!--
-  TailorMade resume template (one page, US Letter).
+  TailorMade resume template: Jake's resume layout (one page, US Letter).
+
+  Layout after "Jake's Resume" by Jake Gutierrez (MIT-licensed LaTeX
+  template, github.com/jakegut/resume), redrawn in HTML: name in small
+  caps, one contact line, small-caps section titles over a rule, then
+  entries with a bold title and dates on the right, an italic subtitle
+  and location on the right, and tight bullets.
 
   Engine: Jinja2, with autoescape on:
     Environment(loader=FileSystemLoader(dir), autoescape=True)
   PDF: xhtml2pdf (pure Python, works on Azure Functions Linux):
     pisa.CreatePDF(html, dest=buffer, encoding="utf-8")
-  The CSS sticks to what xhtml2pdf supports: no flexbox, grid or web fonts.
-  Side-by-side rows are tables.
+  xhtml2pdf has no flexbox, grid, web fonts or font-variant, so two-sided
+  rows are tables and small caps are drawn by the sc() macro below.
 
-  Render context:
-    contact.name, contact.email, contact.phone, contact.location, contact.links (list of str)
-      -> from users.profile_json (any may be empty; empty ones are skipped)
-    summary, skills, experience[].title/.company/.dates/.bullets
-      -> the model's JSON (see prompt.md). missing_skills is NOT printed.
-    education[].degree/.school/.dates/.details
-      -> from users.profile_json (details is optional)
+  Render context (shared/tailoring.py template_context):
+    contact.name/.email/.phone/.location/.links[]       from the user's profile
+    education[].school/.degree/.location/.dates/.details from the user's profile
+    experience[].title/.company/.location/.dates/.bullets[]  tailored by the model
+    projects[].name/.tech/.dates/.bullets[]              tailored by the model
+    skill_rows[].label/.text                             the user's grouped skills
+  summary and missing_skills are shown in the app, not printed (Jake's
+  format has no summary).
 -->
 <html lang="en">
 <head>
@@ -24,99 +31,107 @@
 <style>
   @page {
     size: letter portrait;
-    margin: 0.6in 0.7in 0.6in 0.7in;
+    margin: 0.5in 0.55in 0.5in 0.55in;
   }
   body {
-    font-family: Helvetica;
-    font-size: 10pt;
-    line-height: 1.3;
-    color: #222222;
+    font-family: Times-Roman;
+    font-size: 10.5pt;
+    line-height: 1.2;
+    color: #000000;
   }
-  h1 {
-    font-size: 20pt;
-    margin: 0 0 2pt 0;
-    padding: 0;
-    color: #111111;
+  .name {
     text-align: center;
+    margin: 0;
+    padding: 0;
   }
   .contact {
     text-align: center;
-    font-size: 9pt;
-    color: #555555;
-    margin: 0 0 8pt 0;
+    font-size: 9.5pt;
+    margin: 2pt 0 4pt 0;
   }
-  h2 {
-    font-size: 10.5pt;
-    color: #1f3a5f;
-    text-transform: uppercase;
-    letter-spacing: 1pt;
-    border-bottom: 0.75pt solid #1f3a5f;
-    margin: 10pt 0 4pt 0;
+  .section {
+    margin: 8pt 0 3pt 0;
     padding: 0 0 1pt 0;
+    border-bottom: 0.6pt solid #000000;
   }
-  p {
-    margin: 0 0 4pt 0;
-  }
-  table.row {
+  table.entry {
     width: 100%;
-    margin: 6pt 0 0 0;
+    margin: 3pt 0 0 0;
   }
-  table.row td {
+  table.entry td {
     padding: 0;
     vertical-align: top;
   }
-  td.left {
-    text-align: left;
-  }
   td.right {
     text-align: right;
-    width: 30%;
-    color: #555555;
-    font-size: 9pt;
+    width: 32%;
   }
-  .role {
+  .strong {
     font-weight: bold;
   }
-  .org {
+  .sub {
     font-style: italic;
+    font-size: 9.5pt;
   }
   ul {
     margin: 1pt 0 0 0;
     padding: 0;
   }
   li {
-    margin: 0 0 1pt 12pt;
+    font-size: 9.5pt;
+    margin: 0 0 0.5pt 14pt;
   }
   .skills {
-    margin: 0;
+    font-size: 9.5pt;
+    margin: 0 0 1pt 0;
+  }
+  .details {
+    font-size: 9.5pt;
+    margin: 1pt 0 0 0;
   }
 </style>
 </head>
 <body>
+{%- macro sc(text, big, small) -%}
+  {%- for word in (text or "").split() -%}
+    <span style="font-size: {{ big }}pt">{{ word[0] | upper }}</span><span style="font-size: {{ small }}pt">{{ word[1:] | upper }}</span>{% if not loop.last %} {% endif %}
+  {%- endfor -%}
+{%- endmacro %}
 
-<h1>{{ contact.name }}</h1>
+<div class="name">{{ sc(contact.name, 24, 18) }}</div>
 <div class="contact">
-  {%- set parts = [contact.email, contact.phone, contact.location] + (contact.links or []) -%}
+  {%- set parts = [contact.phone, contact.email, contact.location] + (contact.links or []) -%}
   {{ parts | select | join("  |  ") }}
 </div>
 
-{% if summary %}
-<h2>Summary</h2>
-<p>{{ summary }}</p>
-{% endif %}
-
-{% if skills %}
-<h2>Skills</h2>
-<p class="skills">{{ skills | join("  &middot;  " | safe) }}</p>
+{% if education %}
+<div class="section">{{ sc("Education", 13, 10.5) }}</div>
+{% for ed in education %}
+<table class="entry">
+  <tr>
+    <td><span class="strong">{{ ed.school }}</span></td>
+    <td class="right">{{ ed.location }}</td>
+  </tr>
+  <tr>
+    <td class="sub">{{ ed.degree }}</td>
+    <td class="right sub">{{ ed.dates }}</td>
+  </tr>
+</table>
+{% if ed.details %}<p class="details">{{ ed.details }}</p>{% endif %}
+{% endfor %}
 {% endif %}
 
 {% if experience %}
-<h2>Experience</h2>
+<div class="section">{{ sc("Experience", 13, 10.5) }}</div>
 {% for job in experience %}
-<table class="row">
+<table class="entry">
   <tr>
-    <td class="left"><span class="role">{{ job.title }}</span>, <span class="org">{{ job.company }}</span></td>
+    <td><span class="strong">{{ job.title }}</span></td>
     <td class="right">{{ job.dates }}</td>
+  </tr>
+  <tr>
+    <td class="sub">{{ job.company }}</td>
+    <td class="right sub">{{ job.location }}</td>
   </tr>
 </table>
 {% if job.bullets %}
@@ -129,16 +144,29 @@
 {% endfor %}
 {% endif %}
 
-{% if education %}
-<h2>Education</h2>
-{% for ed in education %}
-<table class="row">
+{% if projects %}
+<div class="section">{{ sc("Projects", 13, 10.5) }}</div>
+{% for project in projects %}
+<table class="entry">
   <tr>
-    <td class="left"><span class="role">{{ ed.degree }}</span>, <span class="org">{{ ed.school }}</span></td>
-    <td class="right">{{ ed.dates }}</td>
+    <td><span class="strong">{{ project.name }}</span>{% if project.tech %} | <span class="sub">{{ project.tech }}</span>{% endif %}</td>
+    <td class="right">{{ project.dates }}</td>
   </tr>
 </table>
-{% if ed.details %}<p>{{ ed.details }}</p>{% endif %}
+{% if project.bullets %}
+<ul>
+  {% for bullet in project.bullets %}
+  <li>{{ bullet }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if skill_rows %}
+<div class="section">{{ sc("Technical Skills", 13, 10.5) }}</div>
+{% for row in skill_rows %}
+<p class="skills"><span class="strong">{{ row.label }}</span>: {{ row.text }}</p>
 {% endfor %}
 {% endif %}
 
