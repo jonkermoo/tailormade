@@ -205,6 +205,10 @@ def profile(req: func.HttpRequest) -> func.HttpResponse:
                 saved = resume_profile.normalize(body["profile"]) if body["profile"] else None
                 db.execute("UPDATE users SET profile_json = ? WHERE id = ?",
                            (json.dumps(saved) if saved else None, user_id))
+                # The Main resume on the My resumes page shows the same sections
+                db.execute("UPDATE resumes SET profile_json = ?, updated_at = SYSUTCDATETIME() "
+                           "WHERE user_id = ? AND is_base = 1",
+                           (json.dumps(saved) if saved else None, user_id))
                 # The form (or an upload) is the resume now: keep the plain-text
                 # copy the tailor reads in step with it
                 if saved and resume_profile.has_content(saved) and "resume" not in body:

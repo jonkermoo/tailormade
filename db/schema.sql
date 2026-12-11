@@ -70,9 +70,12 @@ CREATE INDEX ix_job_scores_filter ON job_scores (filter_id, score DESC);
 CREATE TABLE resumes (
     id              INT IDENTITY(1,1) PRIMARY KEY,
     user_id         INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title           NVARCHAR(200) NOT NULL DEFAULT 'Base resume',
-    content         NVARCHAR(MAX) NOT NULL,
-    is_base         BIT NOT NULL DEFAULT 1,
+    title           NVARCHAR(200) NOT NULL DEFAULT 'Main resume',
+    content         NVARCHAR(MAX) NOT NULL,                -- plain-text copy the tailor reads
+    is_base         BIT NOT NULL DEFAULT 1,                -- the "Main" resume
+    profile_json    NVARCHAR(MAX) NULL,                    -- sections (migration 002)
+    source          NVARCHAR(20) NOT NULL DEFAULT 'form',  -- upload | form | tailored
+    job_id          BIGINT NULL,                           -- job a tailored copy is for
     created_at      DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
     updated_at      DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 );

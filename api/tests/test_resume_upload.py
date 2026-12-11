@@ -210,7 +210,7 @@ def test_upload_bad_reply_twice_is_502(upload_env):
 # --- PUT /api/profile writes the text copy from the sections ------------------------
 
 def test_saving_the_form_writes_the_resume_text(fake_db):
-    fake_db.on("UPDATE users SET profile_json", 1)
+    fake_db.on("UPDATE users SET profile_json", 1).on("UPDATE resumes SET profile_json", 1)
     fake_db.on("UPDATE resumes SET content", 0)
     fake_db.on("INSERT INTO resumes", 1)
     fake_db.on("SELECT profile_json FROM users", {"profile_json": None})
@@ -224,7 +224,7 @@ def test_saving_the_form_writes_the_resume_text(fake_db):
 
 
 def test_saving_contact_only_leaves_the_text_alone(fake_db):
-    fake_db.on("UPDATE users SET profile_json", 1)
+    fake_db.on("UPDATE users SET profile_json", 1).on("UPDATE resumes SET profile_json", 1)
     fake_db.on("SELECT profile_json FROM users", {"profile_json": None})
     fake_db.on("FROM resumes WHERE user_id = ? AND is_base = 1", None)
     res = tailor_api.profile(make_request("PUT", body={"profile": {"name": "Sam"}}))

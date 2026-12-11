@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import JobFeed from './JobFeed.jsx'
 import Tracker from './Tracker.jsx'
 import Footer from './Footer.jsx'
-import ResumePage from './ResumePage.jsx'
+import ResumesPage from './ResumesPage.jsx'
 import Toasts from './Toasts.jsx'
 import { LOGIN_URL, LOGOUT_URL, getUser } from './auth.js'
 
 const TABS = {
   jobs: { label: 'Jobs' },
   tracker: { label: 'Tracker' },
-  resume: { label: 'My resume' },
+  resume: { label: 'My resumes' },
 }
 
 // The open tab lives in the URL hash (#jobs, #tracker, #resume) so other
@@ -125,7 +125,7 @@ function SignedInApp() {
       <section className="panel">
         {tab === 'jobs' && <JobFeed focus={focus} />}
         {tab === 'tracker' && <Tracker />}
-        {tab === 'resume' && <ResumePage />}
+        {tab === 'resume' && <ResumesPage />}
       </section>
 
       <Toasts

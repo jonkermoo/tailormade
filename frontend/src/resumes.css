@@ -1,0 +1,686 @@
+/* My resumes: dashboard, the paper editor and the AI comment margin.
+   Buttons, chips and dialogs come from board.css. */
+
+.res-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.res-head h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.res-intro {
+  margin: 4px 0 14px;
+}
+
+.res-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.res-new {
+  border: 2px dashed #d0d7de;
+  border-radius: 10px;
+  padding: 18px;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  text-align: center;
+  min-height: 280px;
+}
+
+.res-new h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.res-drop {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 18px 10px;
+  border: 2px dashed #0969da;
+  border-radius: 8px;
+  background: #ddf4ff;
+  color: #0969da;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.res-drop small {
+  font-weight: 400;
+  color: #57606a;
+}
+
+.res-drop.disabled {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.visually-hidden:focus-visible + .res-drop {
+  outline: 3px solid #0969da;
+  outline-offset: 2px;
+}
+
+.res-new .btn-secondary {
+  justify-content: center;
+}
+
+.res-card {
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.res-card:hover {
+  border-color: #0969da;
+  transform: translateY(-2px);
+}
+
+.res-card:focus-visible {
+  outline: 3px solid #0969da;
+  outline-offset: 2px;
+}
+
+.res-thumb {
+  height: 150px;
+  display: grid;
+  place-items: center;
+  background: #eef1f4;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.mini-page {
+  position: relative;
+  width: 108px;
+  height: 130px;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  padding: 9px 8px;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+}
+
+.mini-page span {
+  display: grid;
+  gap: 3px;
+}
+
+.mini-page i {
+  display: block;
+  height: 3px;
+  background: #c9d1d9;
+  border-radius: 2px;
+}
+
+.mini-page i.h {
+  width: 55%;
+  height: 5px;
+  margin: 0 auto 2px;
+  background: #57606a;
+}
+
+.mini-page i.r {
+  height: 2px;
+  margin-top: 3px;
+  background: #1f2328;
+}
+
+.mini-logo {
+  position: absolute;
+  right: -10px;
+  bottom: -10px;
+}
+
+.res-body {
+  padding: 10px 12px 12px;
+  display: grid;
+  gap: 6px;
+  flex: 1;
+}
+
+.res-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.res-name input {
+  font: inherit;
+  width: 100%;
+  border: 1px solid #0969da;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.icon-button {
+  font: inherit;
+  background: none;
+  border: 0;
+  color: #57606a;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.icon-button:hover {
+  color: #0969da;
+  background: #f6f8fa;
+}
+
+.chip-main {
+  background: #dafbe1;
+  color: #1a7f37;
+}
+
+.chip-tailored {
+  background: #ffeff7;
+  color: #bf3989;
+  white-space: normal;
+}
+
+.res-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.res-actions .btn-remove {
+  margin-left: auto;
+}
+
+/* ---------- Editor ---------- */
+
+.res-tool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.res-title {
+  font: 700 1.2rem system-ui, sans-serif;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px 8px;
+  width: min(320px, 100%);
+  background: none;
+  color: inherit;
+}
+
+.res-title:hover {
+  border-color: #d0d7de;
+}
+
+.res-title:focus {
+  border-color: #0969da;
+  background: #fff;
+  outline: none;
+}
+
+.res-spacer {
+  flex: 1;
+}
+
+.res-tip {
+  margin: 0 0 10px;
+}
+
+.unsaved {
+  color: #9a6700;
+}
+
+.res-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
+}
+
+.res-margin {
+  display: grid;
+  gap: 10px;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+
+.res-jobtag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #ffeff7;
+  font-size: 0.9rem;
+}
+
+.res-ai-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-ai {
+  font: inherit;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 5px 12px;
+  cursor: pointer;
+  background: #fff8c5;
+  border: 1px solid #9a6700;
+  color: #1f2328;
+}
+
+.btn-ai:disabled,
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.res-mhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.res-mhead h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.pill-pending {
+  background: #fff8c5;
+  color: #9a6700;
+  border-color: #d4a72c;
+}
+
+.res-thinking {
+  margin: 0;
+  color: #9a6700;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.res-all {
+  display: flex;
+  gap: 6px;
+}
+
+.res-all button {
+  font-size: 0.85rem;
+  padding: 3px 10px;
+}
+
+.res-sug {
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-left: 4px solid #d4a72c;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.res-sug.hot {
+  border-color: #d4a72c;
+  box-shadow: 0 0 0 2px #fff8c5;
+}
+
+.res-sug .why {
+  font-weight: 600;
+}
+
+.res-sug del {
+  color: #cf222e;
+  background: #ffebe9;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.res-sug ins {
+  color: #1a7f37;
+  background: #dafbe1;
+  text-decoration: none;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.res-ask {
+  display: flex;
+  gap: 6px;
+}
+
+.res-ask input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+.res-dialog {
+  text-align: left;
+  width: min(460px, 100%);
+  display: grid;
+  gap: 10px;
+}
+
+.res-dialog h3 {
+  margin: 0;
+}
+
+.res-jobs {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.res-jobs label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.res-jobs label.on {
+  border-color: #0969da;
+  background: #ddf4ff;
+}
+
+.res-jobs input {
+  accent-color: #0969da;
+}
+
+.res-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #57606a;
+}
+
+.res-field input {
+  font: inherit;
+  font-weight: 400;
+  color: #1f2328;
+  padding: 6px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+.res-dialog .dialog-actions {
+  justify-content: flex-end;
+  margin: 4px 0 0;
+}
+
+/* ---------- The paper ---------- */
+
+.paper {
+  background: #fff;
+  color: #111;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  padding: 30px 36px;
+  font: 14px/1.35 'Times New Roman', Georgia, serif;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+  max-width: 800px;
+}
+
+.paper h4 {
+  font-variant: small-caps;
+  font-weight: 400;
+  font-size: 17px;
+  border-bottom: 1px solid #111;
+  margin: 14px 0 6px;
+  padding-bottom: 1px;
+}
+
+.pf,
+.pf-inline {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0;
+}
+
+.pf {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+}
+
+.pf:hover,
+.pf-inline:hover {
+  background: #f1f5f9;
+}
+
+.pf:focus,
+.pf-inline:focus {
+  outline: 2px solid #0969da;
+  outline-offset: 1px;
+  background: #fff;
+}
+
+.pf::placeholder,
+.pf-inline::placeholder {
+  color: #8c959f;
+  font-style: italic;
+}
+
+.pf-name {
+  text-align: center;
+  font-size: 28px;
+  font-variant: small-caps;
+}
+
+.pf-contact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 4px;
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+.pf-contact .pf-link {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.pf-inline {
+  text-align: center;
+  max-width: 100%;
+}
+
+.pf-entry {
+  position: relative;
+  margin-bottom: 8px;
+}
+
+.pf-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 14em);
+  gap: 8px;
+}
+
+.pf .b,
+.pf.b {
+  font-weight: 700;
+}
+
+.pf-row.i .pf,
+.pf.i {
+  font-style: italic;
+}
+
+.pf-row.i {
+  font-size: 13px;
+}
+
+.pf.r {
+  text-align: right;
+}
+
+.pf-small {
+  font-size: 13px;
+}
+
+.pf-proj {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.pf-proj .pf.b {
+  width: auto;
+  flex: 0 1 40%;
+}
+
+.pf-proj .pf.i {
+  flex: 1;
+}
+
+.pf-bullets {
+  margin: 2px 0 0;
+  padding-left: 20px;
+}
+
+.pf-bullets li {
+  position: relative;
+  border-radius: 3px;
+}
+
+.pf-bullets li.has {
+  background: #fff3b0;
+  box-shadow: inset 0 -2px 0 #d4a72c;
+}
+
+.pf-bullets li.hot {
+  background: #ffe38a;
+}
+
+.pf-bullets li.has .pf {
+  padding-right: 18px;
+}
+
+.pf-mark {
+  position: absolute;
+  right: 3px;
+  top: 1px;
+  color: #9a6700;
+  font: 700 11px system-ui, sans-serif;
+}
+
+.pf-add-bullet {
+  list-style: none;
+  margin-left: -20px;
+}
+
+.pf-add,
+.pf-x {
+  font: 12px system-ui, sans-serif;
+  background: none;
+  border: 0;
+  color: #0969da;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.pf-x {
+  position: absolute;
+  left: -26px;
+  top: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: #cf222e;
+}
+
+.pf-add.show,
+.paper:hover .pf-add,
+.pf-entry:hover .pf-x,
+.pf-add:focus-visible,
+.pf-x:focus-visible,
+.pf-entry:focus-within .pf-x {
+  opacity: 1;
+}
+
+.pf-skill {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 13.5px;
+}
+
+.pf-skill strong {
+  flex: none;
+}
+
+@media (hover: none) {
+  .pf-add,
+  .pf-x {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .res-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .res-margin {
+    position: static;
+    max-height: none;
+  }
+
+  .paper {
+    padding: 20px 18px 20px 30px;
+  }
+
+  .pf-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 9em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .res-card,
+  .pf-add,
+  .pf-x {
+    transition: none;
+  }
+}
