@@ -23,12 +23,16 @@ def _service():
     return BlobServiceClient.from_connection_string(conn_str)
 
 
-def upload_pdf(blob_path, data):
+def upload_file(blob_path, data, content_type):
     from azure.storage.blob import ContentSettings
 
     client = _service().get_blob_client(_container(), blob_path)
     client.upload_blob(data, overwrite=True,
-                       content_settings=ContentSettings(content_type="application/pdf"))
+                       content_settings=ContentSettings(content_type=content_type))
+
+
+def upload_pdf(blob_path, data):
+    upload_file(blob_path, data, "application/pdf")
 
 
 def pdf_url(blob_path, now=None):

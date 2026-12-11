@@ -4,3 +4,5 @@ requests
 azure-storage-blob
 jinja2
 xhtml2pdf
+pypdf
+python-docx
