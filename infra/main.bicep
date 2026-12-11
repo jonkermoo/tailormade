@@ -1,6 +1,14 @@
 // TailorMade Azure resources, as built (resource group `tailormade`, Azure for Students).
-// Names match the live resources so this file documents what exists.
-// It is not used for deployment yet; it only has to build: `az bicep build -f infra/main.bicep`.
+// Resource names match the live resources, so this file documents what exists.
+// It only has to build: `az bicep build -f infra/main.bicep`.
+//
+// !! DO NOT DEPLOY THIS FILE AS IT IS. !!
+// It is documentation, not a deploy path. Deploying it (az deployment group create ...) would:
+//   - reset the live SQL admin password to whatever sqlAdminPassword is passed, which breaks
+//     SQL_CONNECTION_STRING in the Static Web App and the worker until both are updated;
+//   - create a second OpenAI deployment (gpt-4o-mini below), while the live one is gpt-4.1-mini;
+//   - leave out SignalR (deploySignalR is false), though tailormade-signalr exists and is in use.
+// The live resource group also holds Key Vault tailormade-kv, which is not described here.
 //
 // Region notes: a subscription policy allows only centralus, canadacentral, mexicocentral,
 // belgiumcentral and francecentral. Storage and the worker Function App were created in
