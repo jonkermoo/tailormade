@@ -15,7 +15,7 @@ const TABS = {
 // The open tab lives in the URL hash (#jobs, #tracker, #resume) so other
 // parts of the app can link to a tab, e.g. the tailor's "add your resume" link
 function tabFromHash() {
-  const key = window.location.hash.slice(1)
+  const key = window.location.hash.slice(1).split('/')[0] // #resume/12 opens resume 12
   return key in TABS ? key : 'jobs'
 }
 

@@ -181,9 +181,8 @@ const mock = {
     if (body.fromId) {
       const from = find(list, body.fromId)
       profile = structuredClone(from.profile)
-      delete profile.upload
       job = body.jobId ? MOCK_JOBS[body.jobId] || { id: body.jobId, company: 'Company', title: 'Job' } : null
-      source = job ? 'tailored' : 'form'
+      source = profile.upload ? 'upload' : job ? 'tailored' : 'form'
       title = title || (job ? `${job.company} resume` : `${from.title} (copy)`)
     }
     if (source === 'upload' && !profile.upload) source = 'form'

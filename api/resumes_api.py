@@ -167,9 +167,15 @@ def resumes(req: func.HttpRequest) -> func.HttpResponse:
         if from_id is not None:
             source_row = _owned(db, user_id, from_id)
             profile = _profile(source_row["profile_json"])
-            profile.pop("upload", None)  # the copy isn't the uploaded file
+            upload = profile.get("upload") if isinstance(profile.get("upload"), dict) else None
             profile = resume_profile.normalize(profile)
-            source = "tailored" if job else "form"
+            if upload:
+                # A copy of an uploaded resume points at the same original file;
+                # the file is never changed, so sharing it is safe
+                profile["upload"] = upload
+                source = "upload"
+            else:
+                source = "tailored" if job else "form"
             default_title = f"{job['company']} resume" if job else f"{source_row['title']} (copy)"
         else:
             profile = _clean_profile(body.get("profile") or {})

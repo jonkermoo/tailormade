@@ -71,15 +71,25 @@ def test_upload_source_needs_an_upload(fake_db):
     assert not fake_db.sql_calls("UPDATE users SET profile_json")
 
 
-def test_tailored_copy_takes_the_sections_and_drops_the_upload(fake_db):
+def test_copy_of_an_upload_keeps_the_same_file(fake_db):
     fake_db.on("SELECT COUNT(*) FROM resumes", 1)
     fake_db.on("FROM jobs WHERE id", {"id": 9, "company": "Stripe", "title": "Backend"})
     fake_db.on("INSERT INTO resumes", 13)
     fake_db.on("FROM resumes r", row())
     call(resumes_api.resumes, "POST", {"fromId": 3, "jobId": 9})
     params = fake_db.sql_calls("INSERT INTO resumes")[0][2]
-    assert params[1] == "Stripe resume" and params[5] == "tailored" and params[6] == 9
-    assert "upload" not in json.loads(params[4])
+    assert params[1] == "Stripe resume" and params[5] == "upload" and params[6] == 9
+    assert json.loads(params[4])["upload"]["blob_path"] == "7/uploads/x.pdf"
+
+
+def test_copy_of_a_built_resume_is_a_tailored_copy(fake_db):
+    fake_db.on("SELECT COUNT(*) FROM resumes", 1)
+    fake_db.on("FROM jobs WHERE id", {"id": 9, "company": "Stripe", "title": "Backend"})
+    fake_db.on("INSERT INTO resumes", 13)
+    fake_db.on("FROM resumes r", row(source="form", profile_json=json.dumps(PROFILE)))
+    call(resumes_api.resumes, "POST", {"fromId": 3, "jobId": 9})
+    params = fake_db.sql_calls("INSERT INTO resumes")[0][2]
+    assert params[5] == "tailored" and "upload" not in json.loads(params[4])
 
 
 def test_create_refuses_past_the_limit(fake_db):

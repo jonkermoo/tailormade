@@ -278,7 +278,8 @@ POST body, one of:
 - `{title, profile, source: "upload"|"form"}`: a new resume. To upload, call
   `POST /api/profile/upload` first and send its `profile` here.
 - `{fromId, jobId?, title?}`: a copy of resume `fromId`. With `jobId` it is a
-  tailored copy for that job, titled "{company} resume" unless you send one.
+  copy for that job, titled "{company} resume" unless you send one. A copy of
+  an uploaded resume points at the same original file (still `source: "upload"`).
 
 A user's first resume becomes Main. Up to 30 per user. Returns 201 with the
 full resume.

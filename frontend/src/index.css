@@ -556,6 +556,73 @@ button.primary,
   color: var(--amber);
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.tailor-choice {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.tailor-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  max-width: 360px;
+}
+
+.tailor-field select,
+.tailor-field input {
+  font: inherit;
+  font-weight: 400;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.tailor-modes {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.tailor-modes label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tailor-modes label:has(input:checked) {
+  border-color: var(--ink);
+}
+
+.tailor-modes input {
+  margin-top: 3px;
+  accent-color: var(--ink);
+}
+
+.tailor-modes span {
+  display: grid;
+  gap: 2px;
+  font-size: 0.9rem;
+}
+
 .tailor-sugs {
   display: grid;
   gap: 10px;
