@@ -3,6 +3,7 @@
 POST /api/tailor              {jobId, applicationId?}
 POST /api/tailor/{jobId}      {applicationId?}   (same thing, older path in docs)
 GET/PUT /api/profile          the base resume the tailor starts from
+POST /api/profile/upload      a PDF or Word resume -> the form's sections (not saved yet)
 GET /api/resume-versions/{id} one tailored version, with a fresh PDF link
 
 Order inside POST /api/tailor, chosen so tailored text always comes back:
@@ -14,10 +15,11 @@ Order inside POST /api/tailor, chosen so tailored text always comes back:
 import json
 import logging
 import time
+from datetime import datetime, timezone
 
 import azure.functions as func
 
-from shared import blob, llm, tailoring
+from shared import blob, llm, resume_files, resume_profile, tailoring
 from shared import db as dbmod
 from shared.auth import current_user_id
 from shared.http import ApiError, handle_errors, int_param, json_response, read_json
@@ -187,18 +189,28 @@ def resume_version(req: func.HttpRequest) -> func.HttpResponse:
 @bp.route(route="profile", methods=["GET", "PUT"])
 @handle_errors
 def profile(req: func.HttpRequest) -> func.HttpResponse:
-    """The base resume: free text in resumes.content, contact/education in users.profile_json."""
+    """The base resume: sections in users.profile_json, a plain-text copy in resumes.content.
+
+    Saving a profile with experience, projects or skills rewrites the text copy
+    from it (unless the request also sends "resume" text, which wins).
+    """
     with dbmod.open_db() as db:
         user_id = current_user_id(req, db)
         if req.method == "PUT":
             body = read_json(req)
+            generated = None
             if "profile" in body:
                 if body["profile"] is not None and not isinstance(body["profile"], dict):
                     raise ApiError(400, "profile must be a JSON object or null")
+                saved = resume_profile.normalize(body["profile"]) if body["profile"] else None
                 db.execute("UPDATE users SET profile_json = ? WHERE id = ?",
-                           (json.dumps(body["profile"]) if body["profile"] else None, user_id))
-            if "resume" in body:
-                content = body["resume"]
+                           (json.dumps(saved) if saved else None, user_id))
+                # The form (or an upload) is the resume now: keep the plain-text
+                # copy the tailor reads in step with it
+                if saved and resume_profile.has_content(saved) and "resume" not in body:
+                    generated = resume_profile.profile_to_text(saved)[:MAX_RESUME_CHARS]
+            if "resume" in body or generated:
+                content = generated or body["resume"]
                 if not isinstance(content, str) or not content.strip():
                     raise ApiError(400, "resume must be the resume text")
                 if len(content) > MAX_RESUME_CHARS:
@@ -219,3 +231,67 @@ def profile(req: func.HttpRequest) -> func.HttpResponse:
         "profile": _load_profile(user and user.get("profile_json")),
         "resume": resume,
     })
+
+
+UPLOAD_RETRY_IF_UNDER_SECONDS = 15
+
+
+def _keep_upload(user_id, kind, data, filename):
+    """Save the original file in the private resumes container. Best effort."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    blob_path = f"{user_id}/uploads/{stamp}.{kind}"
+    try:
+        blob.upload_file(blob_path, data, resume_files.CONTENT_TYPES[kind])
+    except Exception:
+        log.exception("Could not store the uploaded resume for user %s", user_id)
+        return None
+    return {"blob_path": blob_path, "filename": filename,
+            "uploaded_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
+
+
+def _only_what_the_file_says(profile, text):
+    """Guardrail: drop jobs and projects whose name isn't in the file's text."""
+    haystack = text.lower()
+    profile["experience"] = [r for r in profile["experience"]
+                             if not r["company"] or r["company"].lower() in haystack]
+    profile["projects"] = [p for p in profile["projects"] if p["name"].lower() in haystack]
+    return profile
+
+
+@bp.route(route="profile/upload", methods=["POST"])
+@handle_errors
+def profile_upload(req: func.HttpRequest) -> func.HttpResponse:
+    """Read an uploaded resume into the My resume form's sections.
+
+    Body: the raw PDF or .docx bytes. Query: filename (shown back, optional).
+    Nothing is saved to the database here: the user checks the form, then
+    saves it with PUT /api/profile.
+    """
+    with dbmod.open_db() as db:
+        user_id = current_user_id(req, db)
+    data = req.get_body() or b""
+    kind, text = resume_files.read_upload(data)
+    system, user_template = resume_profile.load_extract_prompts()
+    llm.settings()  # 503 now if the model isn't configured
+
+    filename = (req.params.get("filename") or "").strip()[:120] or f"resume.{kind}"
+    upload = _keep_upload(user_id, kind, data, filename)
+
+    started = time.monotonic()
+    profile = None
+    for attempt in (1, 2):
+        reply = llm.chat_json(system, user_template.replace("{resume_text}", text),
+                              max_tokens=2500, temperature=0)
+        profile = resume_profile.parse_extraction(reply)
+        if profile is not None:
+            break
+        log.warning("Resume extraction reply was not valid JSON (attempt %d)", attempt)
+        if time.monotonic() - started > UPLOAD_RETRY_IF_UNDER_SECONDS:
+            break
+    if profile is None:
+        raise ApiError(502, "We couldn't read the sections of that resume. Try again, "
+                            "or fill in the form.")
+    profile = _only_what_the_file_says(profile, text)
+    if upload:
+        profile["upload"] = upload
+    return json_response({"profile": profile, "upload": upload, "kind": kind})

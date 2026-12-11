@@ -80,6 +80,10 @@ function Landing({ error }) {
       <a className="button-link" href={LOGIN_URL}>
         Sign in with GitHub to get started
       </a>
+      <p className="job-meta signin-hint">
+        Signing in uses the GitHub account this browser is already signed into. To use a
+        different one, sign out of github.com first, or open a private window.
+      </p>
     </section>
   )
 }

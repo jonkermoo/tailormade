@@ -8,13 +8,15 @@ import { USE_MOCK, loadLocal, mockError, request } from './api.js'
 
 export function normalizeTailor(data) {
   const experience = data.experience || []
+  const projects = data.projects || []
   const bullets =
     data.bullets ||
-    experience.flatMap((item) => item.bullets || [])
+    [...experience, ...projects].flatMap((item) => item.bullets || [])
   return {
     summary: data.summary || '',
     bullets,
     experience,
+    projects,
     skills: data.skills || [],
     missingSkills: data.missingSkills || data.missing_skills || [],
     pdfUrl: data.pdfUrl || data.pdf_url || null,

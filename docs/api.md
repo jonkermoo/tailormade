@@ -33,6 +33,7 @@ Status key: ✅ built · 🛠 planned
 | GET · PATCH · DELETE | `/api/applications/{id}` | One card: read, move / edit notes, remove | 2 | ✅ |
 | GET | `/api/profile` | My base resume and profile | 3 | ✅ |
 | PUT | `/api/profile` | Save my base resume and profile | 3 | ✅ |
+| POST | `/api/profile/upload` | Read an uploaded PDF/Word resume into the form | 3 | ✅ |
 | POST | `/api/tailor` | Tailor my resume to a job (text + PDF) | 3 | ✅ |
 | GET | `/api/resume-versions/{id}` | One tailored version, with a fresh PDF link | 3 | ✅ |
 | POST | `/api/negotiate` | Connect to live job alerts (SignalR) | 3 | ✅ |
@@ -172,15 +173,29 @@ Removes the card and returns `{ "deleted": 12 }`. Tailored resumes made for it s
 
 ### `GET /api/profile` · `PUT /api/profile` ✅
 
-The base resume the tailor starts from. Two parts, both optional on `PUT`:
-- `resume`: the resume as plain text (stored in `resumes.content`, one base resume per user). This is what the model reads.
-- `profile`: an object stored in `users.profile_json`. The PDF takes the contact line and education from it: `{ "name", "email", "phone", "location", "links": [], "education": [{ "degree", "school", "dates" (or "year"), "details" }] }`.
+The base resume the tailor starts from, in the sections of Jake's resume. Both parts are optional on `PUT`:
+- `profile`: an object stored in `users.profile_json`:
+  `{ "name", "email", "phone", "location", "links": [], "education": [{ "school", "degree", "location", "dates", "details" }], "experience": [{ "title", "company", "location", "dates", "bullets": [] }], "projects": [{ "name", "tech", "dates", "bullets": [] }], "skills": { "languages", "frameworks", "tools", "libraries" }, "upload"?: { "blob_path", "filename", "uploaded_at" } }`.
+  The API trims and caps it (`shared/resume_profile.py`). When it has experience, projects or skills, the API also rewrites the plain-text copy in `resumes.content` from it.
+- `resume`: plain text for `resumes.content`, one base resume per user. That's what the model reads. Older clients sent this; if both are sent, this text wins.
 
 ```json
 PUT /api/profile
-{ "resume": "Sam Rivera\nIT Student Assistant, University of Maryland ...", "profile": { "name": "Sam Rivera", "email": "sam@umd.edu" } }
+{ "profile": { "name": "Sam Rivera", "email": "sam@umd.edu", "experience": [{ "title": "Data Intern", "company": "Greenway Foods", "dates": "2024", "bullets": ["Wrote SQL reports"] }] } }
 ```
 Both methods return `{ "profile": {...} | null, "resume": { "id", "title", "content", "updated_at" } | null }`.
+
+### `POST /api/profile/upload` ✅
+
+Reads an uploaded resume into the `profile` sections above. **Nothing is saved:** the My resume form shows the result, and the user saves it with `PUT /api/profile`.
+- Body: the raw file, a PDF or a Word `.docx`, at most 2 MB. The type is checked from the file's first bytes. Query: `filename` (optional, shown back).
+- Steps:
+  1. Pull out the text (`pypdf` or `python-docx`).
+  2. Keep the original in the private `resumes` container at `{userId}/uploads/{timestamp}.pdf|docx` (best effort).
+  3. One model call with `api/tailor/extract.md` splits the text into sections.
+  4. Drop any job or project whose name isn't in the file's text.
+- `200 { "profile": {...}, "upload": { "blob_path", "filename", "uploaded_at" } | null, "kind": "pdf" | "docx" }`.
+- `400` for an empty, too large, wrong-type, locked or text-less (scanned) file, with a message that says to use the form instead. `502` if the model's reply can't be used twice in a row. `503` if the model isn't configured.
 
 ### `POST /api/tailor` ✅
 
