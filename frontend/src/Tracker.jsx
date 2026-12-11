@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getApplications, updateApplication } from './trackerApi.js'
+import { getApplications, removeApplication, updateApplication } from './trackerApi.js'
 import { getJob } from './filtersApi.js'
 import { TailorButton, TailorPanel } from './Tailor.jsx'
 import { useTailor } from './useTailor.js'
@@ -76,6 +76,20 @@ function Tracker() {
         next.delete(id)
         return next
       })
+    }
+  }
+
+  async function remove(app) {
+    const extra = app.notes ? ' Its note will be deleted too.' : ''
+    if (!window.confirm(`Remove ${app.job.title} at ${app.job.company} from your tracker?${extra}`)) return
+    setError(null)
+    setOpenId(null)
+    setApplications((apps) => apps.filter((a) => a.id !== app.id))
+    try {
+      await removeApplication(app.id)
+    } catch (err) {
+      setApplications((apps) => [...apps, app])
+      setError(`Couldn't remove "${app.job.title}": ${err.message}`)
     }
   }
 
@@ -244,6 +258,7 @@ function Tracker() {
           onClose={() => setOpenId(null)}
           onStatus={(newStatus) => setCardStatus(openApp, newStatus)}
           onNotes={(notes) => save(openApp.id, { notes })}
+          onRemove={() => remove(openApp)}
           onTailored={(result) =>
             setApplications((apps) =>
               apps.map((a) =>
@@ -349,7 +364,7 @@ function TrackerCard({ app, saving, dragging, onOpen, onDragStart, onDragEnd }) 
   )
 }
 
-function CardDrawer({ app, saving, onClose, onStatus, onNotes, onTailored }) {
+function CardDrawer({ app, saving, onClose, onStatus, onNotes, onRemove, onTailored }) {
   const tailor = useTailor({ jobId: app.job.id, applicationId: app.id, onTailored })
   const [job, setJob] = useState(null) // full job: location, link, description
   const closeRef = useRef(null)
@@ -419,6 +434,11 @@ function CardDrawer({ app, saving, onClose, onStatus, onNotes, onTailored }) {
         </div>
         <ResumeVersion app={app} />
         <TailorPanel tailor={tailor} />
+        <div className="drawer-footer">
+          <button className="btn-remove" onClick={onRemove}>
+            Remove from tracker
+          </button>
+        </div>
       </aside>
     </div>
   )

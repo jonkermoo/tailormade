@@ -487,6 +487,25 @@
   margin-top: 6px;
 }
 
+.drawer-footer {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #d0d7de;
+}
+
+.btn-remove {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: #cf222e;
+  cursor: pointer;
+}
+
+.btn-remove:hover {
+  text-decoration: underline;
+}
+
 /* Offer / rejected dialogs */
 .dialog-backdrop {
   position: fixed;
