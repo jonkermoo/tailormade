@@ -4,7 +4,7 @@ Owner: Joshua Okeke. Checked against the official pages on **Dec 7, 2026**. Term
 
 TailorMade does the following with job data:
 
-- crawls postings once a day with official APIs only (no scraping);
+- crawls postings once a day with official APIs only (no scraping). Live today: Greenhouse and Lever. Adzuna and USAJOBS: the fetchers are written (`worker/crawler/sources.py`) but wait on API keys, so nothing from them is stored yet;
 - stores them in Azure SQL (`jobs` plus `job_sources`);
 - scores them against users' saved filters;
 - shows them to signed-in users, with a link back to the original posting.
@@ -85,7 +85,7 @@ It's a non-commercial class project: no ads, no fees, no reselling.
 ## Greenhouse Job Board API
 
 - **Access:**
-  - Public and read-only, with no key: `GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs`. Add `?content=true` for the full description.
+  - Public and read-only, with no key: `GET https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs`. Add `?content=true` for the full description. Our crawler doesn't add it yet, so Greenhouse jobs are stored without a description.
   - You need each company's `board_token`, the slug of its job board.
   - Only the application-submission POST needs a key, and we don't use it.
 - **Rate limits:** not published. The docs only say requests may be rate limited for security and traffic reasons. One daily crawl per board is light.

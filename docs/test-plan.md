@@ -4,8 +4,8 @@ Owner: Joshua Okeke
 
 How we check TailorMade works before the Dec 13 demo. There are three layers:
 
-1. **Unit tests** for the worker logic, which run in CI.
-2. **API tests** for each endpoint, run by hand against the local Functions host and then the deployed Static Web App.
+1. **Unit tests** for the worker logic, which run in CI, and for the API (`api/tests`), which run locally with `pytest` (CI only checks that the API imports).
+2. **API checks** for each endpoint, run by hand against the local Functions host and then the deployed Static Web App.
 3. **An end-to-end checklist** on the live site, run once everything is merged.
 
 The last section lists what we deliberately don't test, and why.
@@ -56,7 +56,7 @@ curl -s -H "x-ms-client-principal: $P" http://localhost:7071/api/applications
 | `GET /api/jobs` | 200, `count` equals the length of `jobs`, newest first; each job has `id, company, title, location, is_remote, posted_at, url` | `?q=engineer` only returns titles containing it (case-insensitive); `?location=`, `?remote=true`, `?filterId=` narrow the list; an unknown `filterId` gives 404; no matches gives `count: 0`, not an error |
 | `GET /api/jobs/{id}` | 200 with `description` | unknown id gives 404; a non-numeric id gives 400 |
 | `GET /api/filters` | 200, only the caller's filters | no principal header gives 401; another user's filters never appear |
-| `POST /api/filters` | 201, returns the filter with `id`; defaults `min_score` 70, `alerts_enabled` true | missing `name` gives 400; `min_score` outside 0–100 gives 400 |
+| `POST /api/filters` | 201, returns the filter with `id`; defaults `min_score` 70 when the key is left out, `alerts_enabled` true | missing `name` gives 400; `min_score` outside 0–100 gives 400; `min_score: null` gives 400. **Known issue:** the frontend sends `null` when Min score is left blank, so saving from the app with a blank Min score fails |
 | `GET /api/applications` | 200, the caller's applications with the nested `job` | empty board gives `applications: []`; another user's cards never appear |
 | `POST /api/applications` | `{job_id}` gives 201, status `saved` | the same job twice gives 409; an unknown job gives 404; missing `job_id` gives 400 |
 | `PATCH /api/applications/{id}` | changing `status` returns the updated row; moving to `applied` fills `applied_at`; `notes` save | an invalid status gives 400; someone else's application gives 404 (not 403, so ids aren't leaked) |
@@ -80,12 +80,12 @@ Run on the production SWA URL in a private window, after all PRs are merged. Do 
 |---|---|---|
 | 1 | Open the site signed out | Landing page loads; `/api/*` calls are refused (401) or the page asks you to sign in |
 | 2 | Click **Sign in with GitHub** | GitHub consent, then back on the site with your name shown |
-| 3 | Open the job feed | Real jobs from SQL (not the sample data), from at least two sources, newest first, each with a score |
-| 4 | Filter: keyword + location + remote | The list narrows; clearing the filter brings jobs back |
-| 5 | Save the filter, reload the page, load it | The saved filter comes back after reload |
+| 3 | Open the job feed | Real jobs from SQL (not the sample data), from Greenhouse and Lever, newest first. Cards show a score only once a Min score is set (step 4) |
+| 4 | Filter: keyword + location + remote, then set a Min score | Without a Min score the list narrows. With one, jobs are ranked by score and keyword/location add points instead of hiding jobs. Clearing the filter brings jobs back |
+| 5 | Save the filter **with a Min score filled in**, reload the page, load it | The saved filter comes back after reload (a blank Min score fails, see the known issue above) |
 | 6 | Click **Save** on a job | The card appears in **Saved** on the tracker |
 | 7 | Drag or move the card to **Applied**, then **Interview** | The status persists after a reload; the applied date is set |
-| 8 | Click **Tailor** on that job | Within about 20 s: tailored summary/bullets and a missing-skills list appear |
+| 8 | Click **Tailor** on that job (use a Lever job: Greenhouse jobs are stored without a description) | Within about 20 s: tailored summary/bullets and a missing-skills list appear |
 | 9 | Open the PDF link | A one-page PDF downloads from Blob, with the tailored content and no invented employers |
 | 10 | Check the tracker card | It shows the tailored resume version |
 | 11 | Trigger an alert: run the crawler (or drop a seeded posting on the queue) for a job that scores ≥ 70 on your saved filter | An alert toast appears live without reloading |
@@ -104,7 +104,7 @@ Also check, once:
 |---|---|
 | Automated UI/browser tests (Playwright, Cypress) | Five-week class project; the manual checklist above covers the demo paths, and the UI changes too often to keep scripts green |
 | Load and performance | Free tiers (SWA Free, SignalR Free at 20 connections, serverless SQL) are the real limit, not our code; a demo has a handful of users |
-| Unit tests for the API (`api/`) | The endpoints are thin SQL wrappers; the per-endpoint checks in section 2 cover them faster |
+| API unit tests in CI | `api/tests` exists and passes locally, but `swa.yml` only checks that the API imports; adding `pytest` there is future work |
 | Quality of the LLM's writing | We can't assert good writing. We only check the hard rules: valid JSON, no invented facts, one page |
 | Live third-party job APIs in CI | Adzuna and USAJobs need keys and have quotas; tests use saved sample payloads instead |
 | Azure outages and region failover | Out of our control; the demo script has a fallback (recorded video) |
