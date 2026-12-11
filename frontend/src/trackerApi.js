@@ -2,6 +2,7 @@
 //   GET   /api/applications
 //   POST  /api/applications        { job_id }
 //   PATCH /api/applications/{id}   { status?, notes? }
+//   DELETE /api/applications/{id}  (unsave)
 //
 // Uses the real API by default. Set VITE_USE_MOCK=true for local dev without
 // the API: the board then keeps its data in the browser with the same shapes.
@@ -60,6 +61,11 @@ const mock = {
     saveMock(applications.map((app) => (app.id === id ? updated : app)))
     return updated
   },
+
+  async remove(id) {
+    saveMock(loadMock().filter((app) => app.id !== id))
+    return {}
+  },
 }
 
 // ---------- What the components use ----------
@@ -84,4 +90,8 @@ export function updateApplication(id, changes) {
         method: 'PATCH',
         body: JSON.stringify(changes),
       })
+}
+
+export function removeApplication(id) {
+  return USE_MOCK ? mock.remove(id) : request(`/api/applications/${id}`, { method: 'DELETE' })
 }
