@@ -36,7 +36,10 @@ function App() {
     <div className="app">
       <header className="header">
         <h1>TailorMade</h1>
-        <UserMenu user={user} />
+        <div className="header-right">
+          <UserMenu user={user} />
+          <ThemeToggle />
+        </div>
       </header>
 
       {user === undefined && <p className="job-meta">Checking sign-in…</p>}
@@ -44,6 +47,44 @@ function App() {
       {user && <SignedInApp />}
 
       <Footer />
+    </div>
+  )
+}
+
+const THEMES = [
+  ['light', 'Light'],
+  ['dark', 'Dark'],
+  ['system', 'Auto'],
+]
+
+// Light, dark, or follow the system. Saved in this browser; index.html applies it before first paint.
+function ThemeToggle() {
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('tailormade.theme') || 'system'
+    } catch {
+      return 'system'
+    }
+  })
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (theme === 'system') delete root.dataset.theme
+    else root.dataset.theme = theme
+    try {
+      localStorage.setItem('tailormade.theme', theme)
+    } catch {
+      // Storage blocked: the choice lasts until refresh
+    }
+  }, [theme])
+
+  return (
+    <div className="theme-toggle" role="group" aria-label="Colour theme">
+      {THEMES.map(([key, label]) => (
+        <button key={key} aria-pressed={theme === key} onClick={() => setTheme(key)}>
+          {label}
+        </button>
+      ))}
     </div>
   )
 }
@@ -72,7 +113,7 @@ function Landing({ error }) {
     <section className="panel landing">
       <h2>Find jobs, track applications, tailor your resume.</h2>
       <p>
-        TailorMade pulls new postings from Adzuna, USAJobs, Greenhouse and Lever, scores each one
+        TailorMade pulls new postings from Greenhouse and Lever job boards, scores each one
         against your profile, and keeps your applications on one board. One click rewrites your
         resume for a job, using only facts you've already given it.
       </p>
