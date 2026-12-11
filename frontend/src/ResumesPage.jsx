@@ -3,8 +3,10 @@ import {
   bulletAt,
   createResume,
   deleteResume,
+  deleteSuggestionList,
   getResume,
   listResumes,
+  markSuggestion,
   resumeOriginal,
   resumePdf,
   suggestEdits,
@@ -16,24 +18,15 @@ import { CompanyLogo } from './jobBits.jsx'
 import { formatDate } from './jobUtils.js'
 import './resumes.css'
 
-// My resumes: a dashboard of named resumes ("Main resume", "Stripe resume"…).
-// Open one to edit it right on the page; AI comments sit in the margin and
-// change nothing until you approve them and press Save.
+// My resumes: a dashboard of named resumes ("Main resume", "Design resume"…).
+// An uploaded resume is shown exactly as the file is and never rewritten: AI
+// fix and "Tailor for a job" save lists of suggested rewrites next to it, for
+// the user to copy into their own file. A resume started from a blank page is
+// edited right here in Jake's layout, and its suggestions can be applied.
 function ResumesPage() {
-  const [open, setOpen] = useState(null) // { id, suggest } | null
-
-  if (open) {
-    return (
-      <ResumeEditor
-        key={open.id}
-        id={open.id}
-        suggestOnOpen={open.suggest}
-        onBack={() => setOpen(null)}
-        onOpen={(id, suggest = false) => setOpen({ id, suggest })}
-      />
-    )
-  }
-  return <Dashboard onOpen={(id) => setOpen({ id, suggest: false })} />
+  const [openId, setOpenId] = useState(null)
+  if (openId) return <ResumeEditor key={openId} id={openId} onBack={() => setOpenId(null)} />
+  return <Dashboard onOpen={setOpenId} />
 }
 
 // ---------- Dashboard ----------
@@ -84,9 +77,12 @@ function Dashboard({ onOpen }) {
     }
   }
 
-  async function pdf(resume) {
+  async function download(resume) {
     setError(null)
-    const err = await openFile(() => resumePdf(resume.id).then((d) => d.pdfUrl))
+    const isFile = resume.source === 'upload' && resume.upload
+    const err = await openFile(() =>
+      isFile ? resumeOriginal(resume.id).then((d) => d.url) : resumePdf(resume.id).then((d) => d.pdfUrl),
+    )
     if (err) setError(err)
   }
 
@@ -111,8 +107,8 @@ function Dashboard({ onOpen }) {
         </span>
       </div>
       <p className="job-meta res-intro">
-        Keep one resume per kind of job. <strong>Main</strong> is the one the Tailor buttons on the Jobs and
-        Tracker tabs use.
+        Upload your resume and it stays exactly as you made it. AI fix and Tailor give you suggestions to copy into
+        your own file. <strong>Main</strong> is the one Tailor on the Jobs and Tracker tabs reads.
       </p>
       {error && (
         <p className="error" role="alert">
@@ -130,7 +126,7 @@ function Dashboard({ onOpen }) {
             onRenameStart={() => setRenaming(r.id)}
             onRename={(title) => rename(r, title)}
             onRenameCancel={() => setRenaming(null)}
-            onPdf={() => pdf(r)}
+            onDownload={() => download(r)}
             onDelete={() => remove(r)}
           />
         ))}
@@ -229,7 +225,7 @@ function SourceChip({ resume }) {
   return <span className="chip plain">{resume.source === 'tailored' ? 'Tailored copy' : 'Built here'}</span>
 }
 
-function ResumeCard({ resume, renaming, onOpen, onRenameStart, onRename, onRenameCancel, onPdf, onDelete }) {
+function ResumeCard({ resume, renaming, onOpen, onRenameStart, onRename, onRenameCancel, onDownload, onDelete }) {
   const [draft, setDraft] = useState(resume.title)
   const isControl = (el) => el.closest('button, input, a')
   return (
@@ -286,14 +282,22 @@ function ResumeCard({ resume, renaming, onOpen, onRenameStart, onRename, onRenam
         <div className="chips">
           {resume.isMain && <span className="chip chip-main">★ Main</span>}
           <SourceChip resume={resume} />
+          {(resume.suggestionLists || [])
+            .filter((l) => l.job)
+            .slice(0, 3)
+            .map((l) => (
+              <span key={l.id} className="chip plain" title={l.job.title}>
+                {l.job.company} · {l.count} suggestion{l.count === 1 ? '' : 's'}
+              </span>
+            ))}
         </div>
         <div className="job-meta">Edited {formatDate(resume.updated_at)}</div>
         <div className="res-actions">
           <button className="btn-secondary" onClick={onOpen}>
             Open
           </button>
-          <button className="btn-secondary" onClick={onPdf}>
-            PDF
+          <button className="btn-secondary" onClick={onDownload}>
+            {resume.source === 'upload' && resume.upload ? 'File' : 'PDF'}
           </button>
           <button className="btn-remove" onClick={onDelete} aria-label={`Delete ${resume.title}`}>
             Delete
@@ -388,7 +392,7 @@ function cleaned(d) {
 
 const lineId = (section, i, j) => `${section[0]}${i}.${j}`
 
-function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
+function ResumeEditor({ id, onBack }) {
   const [resume, setResume] = useState(null)
   const [draft, setDraft] = useState(null)
   const [title, setTitle] = useState('')
@@ -396,11 +400,10 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
   const [status, setStatus] = useState('loading') // loading | ready | saving | error
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
-  const [suggestions, setSuggestions] = useState([])
+  const [lists, setLists] = useState([])
   const [ai, setAi] = useState('idle') // idle | thinking
   const [hot, setHot] = useState(null)
   const [tailorOpen, setTailorOpen] = useState(false)
-  const askedOnOpen = useRef(false)
 
   useEffect(() => {
     getResume(id)
@@ -408,6 +411,7 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
         setResume(r)
         setDraft(asDraft(r.profile))
         setTitle(r.title)
+        setLists(r.suggestionLists || [])
         setStatus('ready')
       })
       .catch((err) => {
@@ -424,6 +428,9 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  // An uploaded resume is the user's own file: shown as it is, never rewritten here
+  const isFile = resume?.source === 'upload' && Boolean(resume?.upload)
+
   const edit = (fn) => {
     setDraft((d) => fn(structuredClone(d)))
     setDirty(true)
@@ -434,7 +441,9 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
     setStatus('saving')
     setError(null)
     try {
-      const updated = await updateResume(id, { title: title.trim() || resume.title, profile: cleaned(draft) })
+      const changes = { title: title.trim() || resume.title }
+      if (!isFile) changes.profile = cleaned(draft)
+      const updated = await updateResume(id, changes)
       setResume(updated)
       setTitle(updated.title)
       setDraft(asDraft(updated.profile))
@@ -448,59 +457,72 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
     }
   }
 
-  const runAi = useCallback(
-    async (ask) => {
-      setError(null)
-      setNotice(null)
-      setAi('thinking')
-      try {
-        const data = await suggestEdits(id, { ask })
-        setSuggestions(data.suggestions || [])
-        if (!data.suggestions?.length) setNotice('No changes suggested. Your lines already read well.')
-      } catch (err) {
-        setError(`AI comments failed: ${err.message}`)
-      } finally {
-        setAi('idle')
-      }
-    },
-    [id],
-  )
-
-  // A fresh tailored copy asks for its job-specific comments straight away
-  useEffect(() => {
-    if (status === 'ready' && suggestOnOpen && !askedOnOpen.current) {
-      askedOnOpen.current = true
-      runAi()
-    }
-  }, [status, suggestOnOpen, runAi])
-
-  async function askAi(ask) {
+  async function runAi({ ask, job } = {}) {
     // The API reads the saved resume, so save edits first
     if (dirty && !(await save())) return
-    runAi(ask)
+    setError(null)
+    setNotice(null)
+    setAi('thinking')
+    try {
+      const data = await suggestEdits(id, { ask, jobId: job?.id })
+      if (data.list) setLists((all) => [data.list, ...all])
+      else setNotice('No changes suggested. Your lines already read well.')
+    } catch (err) {
+      setError(`AI suggestions failed: ${err.message}`)
+    } finally {
+      setAi('idle')
+    }
   }
 
-  function resolve(s, approve) {
-    setSuggestions((list) => list.filter((x) => x.id !== s.id))
-    if (!approve) return
-    if (bulletAt(draft, s) !== s.from) {
-      setNotice('That line changed since the comment was made, so it was skipped.')
+  async function mark(list, item, next) {
+    const before = lists
+    setLists((all) =>
+      all.map((l) =>
+        l.id === list.id ? { ...l, items: l.items.map((i) => (i.id === item.id ? { ...i, status: next } : i)) } : l,
+      ),
+    )
+    try {
+      await markSuggestion(id, list.id, item.id, next)
+    } catch (err) {
+      setLists(before)
+      setError(`Couldn't update that suggestion: ${err.message}`)
+    }
+  }
+
+  // Built-here resumes can take a rewrite straight onto the page
+  function apply(list, item) {
+    if (bulletAt(draft, item) !== item.from) {
+      setNotice('That line changed since the suggestion was made, so it was skipped.')
       return
     }
     edit((d) => {
-      d[s.section][s.entry].bullets[s.bullet] = s.to
+      d[item.section][item.entry].bullets[item.bullet] = item.to
       return d
     })
+    mark(list, item, 'kept')
   }
 
-  function resolveAll(approve) {
-    const current = suggestions.filter((s) => bulletAt(draft, s) === s.from)
-    setSuggestions([])
-    if (!approve || !current.length) return
-    edit((d) => {
-      for (const s of current) d[s.section][s.entry].bullets[s.bullet] = s.to
-      return d
-    })
+  // Undo on a built-here page also puts the old line back, if it's still the rewrite
+  function reopen(list, item) {
+    if (!isFile && item.status === 'kept' && bulletAt(draft, item) === item.to) {
+      edit((d) => {
+        d[item.section][item.entry].bullets[item.bullet] = item.from
+        return d
+      })
+    }
+    mark(list, item, 'open')
+  }
+
+  async function dropList(list) {
+    if (!window.confirm('Delete this list of suggestions?')) return
+    const before = lists
+    setLists((all) => all.filter((l) => l.id !== list.id))
+    try {
+      await deleteSuggestionList(id, list.id)
+    } catch (err) {
+      setLists(before)
+      setError(`Couldn't delete the list: ${err.message}`)
+    }
   }
 
   async function file(kind) {
@@ -516,20 +538,9 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
     setError(null)
     try {
       setResume(await updateResume(id, { isMain: true }))
-      setNotice('This is now your Main resume. The Tailor buttons use it.')
+      setNotice('This is now your Main resume. Tailor on the Jobs and Tracker tabs uses it.')
     } catch (err) {
       setError(`Couldn't make it Main: ${err.message}`)
-    }
-  }
-
-  async function tailorFor(job, newTitle) {
-    if (dirty && !(await save())) return
-    try {
-      const copy = await createResume({ fromId: id, jobId: job.id, title: newTitle })
-      setTailorOpen(false)
-      onOpen(copy.id, true)
-    } catch (err) {
-      setError(`Couldn't make the copy: ${err.message}`)
     }
   }
 
@@ -551,8 +562,14 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
   }
 
   const changed = dirty || title !== resume.title
-  const live = suggestions.filter((s) => bulletAt(draft, s) === s.from)
-  const marked = Object.fromEntries(live.map((s) => [s.id, s]))
+  // On a built-here page, open suggestions in the newest list highlight their line
+  const marked = isFile
+    ? {}
+    : Object.fromEntries(
+        (lists[0]?.items || [])
+          .filter((s) => s.status === 'open' && bulletAt(draft, s) === s.from)
+          .map((s) => [s.id, s]),
+      )
 
   return (
     <section className="res-editor">
@@ -575,14 +592,15 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
           </button>
         )}
         <span className="res-spacer" />
-        {resume.source === 'upload' && resume.upload && (
+        {isFile ? (
           <button className="btn-secondary" onClick={() => file('original')}>
-            View original
+            Download file
+          </button>
+        ) : (
+          <button className="btn-secondary" onClick={() => file('pdf')}>
+            Download PDF
           </button>
         )}
-        <button className="btn-secondary" onClick={() => file('pdf')}>
-          Download PDF
-        </button>
         <button className="btn-primary" onClick={save} disabled={!changed || status === 'saving'}>
           {status === 'saving' ? 'Saving…' : changed ? 'Save' : 'Saved'}
         </button>
@@ -598,87 +616,211 @@ function ResumeEditor({ id, suggestOnOpen, onBack, onOpen }) {
         </p>
       )}
       <p className="job-meta res-tip">
-        Click any line to edit it. Enter adds a bullet; Backspace on an empty bullet removes it.
+        {isFile
+          ? 'This is your file exactly as you uploaded it. Suggestions point at its lines: copy the ones you like into your own copy, then upload the new version when you are done.'
+          : 'Click any line to edit it. Enter adds a bullet; Backspace on an empty bullet removes it.'}
         {changed && <strong className="unsaved"> Unsaved changes.</strong>}
       </p>
 
       <div className="res-layout">
-        <Paper draft={draft} edit={edit} marked={marked} hot={hot} setHot={setHot} />
-        <aside className="res-margin" aria-label="AI comments">
-          {resume.job && (
-            <div className="res-jobtag">
-              <CompanyLogo company={resume.job.company} size={28} />
-              <span>
-                Tailored for <strong>{resume.job.company}</strong> · {resume.job.title}
-              </span>
-            </div>
-          )}
-          <div className="res-ai-buttons">
-            <button className="btn-ai" onClick={() => askAi()} disabled={ai === 'thinking'}>
-              ✦ AI fix
-            </button>
-            <button className="btn-primary" onClick={() => setTailorOpen(true)}>
-              Tailor for a job…
-            </button>
-          </div>
-          <div className="res-mhead">
-            <h3>AI comments</h3>
-            {live.length > 0 && <span className="pill pill-pending">{live.length} to review</span>}
-          </div>
-          {ai === 'thinking' && (
-            <p className="res-thinking" role="status">
-              <span className="spinner" aria-hidden="true" /> Reading your resume…
-            </p>
-          )}
-          {ai !== 'thinking' && live.length === 0 && (
-            <p className="job-meta">
-              {resume.job
-                ? `Press AI fix for comments aimed at ${resume.job.company}.`
-                : 'Press AI fix for comments on your bullets, or Tailor for a job to make a copy aimed at one posting.'}{' '}
-              Nothing changes until you approve it.
-            </p>
-          )}
-          {live.length > 1 && (
-            <div className="res-all">
-              <button className="btn-offer" onClick={() => resolveAll(true)}>
-                Approve all
-              </button>
-              <button className="btn-reject" onClick={() => resolveAll(false)}>
-                Deny all
-              </button>
-            </div>
-          )}
-          {live.map((s, k) => (
-            <div
-              key={s.id}
-              className={`res-sug ${hot === s.id ? 'hot' : ''}`}
-              onMouseEnter={() => setHot(s.id)}
-              onMouseLeave={() => setHot(null)}
-            >
-              <div className="why">
-                {k + 1}. {s.why || 'Suggested rewrite'}
-              </div>
-              <del>{s.from}</del>
-              <ins>{s.to}</ins>
-              <div className="res-all">
-                <button className="btn-offer" onClick={() => resolve(s, true)}>
-                  ✓ Approve
-                </button>
-                <button className="btn-reject" onClick={() => resolve(s, false)}>
-                  ✕ Deny
-                </button>
-              </div>
-            </div>
-          ))}
-          {live.length > 0 && <p className="job-meta">Approved changes show on the page. Press Save to keep them.</p>}
-          <AskBox disabled={ai === 'thinking'} onAsk={askAi} />
-        </aside>
+        {isFile ? (
+          <OriginalFile id={id} upload={resume.upload} profile={resume.profile} />
+        ) : (
+          <Paper draft={draft} edit={edit} marked={marked} hot={hot} setHot={setHot} />
+        )}
+        <SuggestionsPanel
+          lists={lists}
+          thinking={ai === 'thinking'}
+          canApply={!isFile}
+          draft={draft}
+          hot={hot}
+          setHot={setHot}
+          onFix={() => runAi()}
+          onAsk={(ask) => runAi({ ask })}
+          onTailor={() => setTailorOpen(true)}
+          onMark={(list, item, next) => (next === 'open' ? reopen(list, item) : mark(list, item, next))}
+          onApply={apply}
+          onDropList={dropList}
+        />
       </div>
 
       {tailorOpen && (
-        <TailorDialog from={title || resume.title} onClose={() => setTailorOpen(false)} onMake={tailorFor} />
+        <TailorDialog
+          from={title || resume.title}
+          onClose={() => setTailorOpen(false)}
+          onPick={(job) => {
+            setTailorOpen(false)
+            runAi({ job })
+          }}
+        />
       )}
     </section>
+  )
+}
+
+// The uploaded file itself. PDFs show in the browser's own viewer; Word files
+// can't be shown in a browser, so they get the text we read and a download.
+function OriginalFile({ id, upload, profile }) {
+  const [url, setUrl] = useState(null)
+  const [error, setError] = useState(null)
+  const isPdf = /\.pdf$/i.test(upload?.filename || '') || !/\.docx$/i.test(upload?.filename || '')
+
+  useEffect(() => {
+    if (!isPdf) return
+    let live = true
+    resumeOriginal(id)
+      .then((d) => live && setUrl(d.url))
+      .catch((err) => live && setError(err.message))
+    return () => {
+      live = false
+    }
+  }, [id, isPdf])
+
+  if (!isPdf) {
+    const lines = [...(profile?.experience || []), ...(profile?.projects || [])]
+    return (
+      <div className="res-original res-original-text">
+        <p className="job-meta">
+          <strong>{upload.filename}</strong> is a Word file, which browsers can't show. Use Download file to open it.
+          Here is the text we read from it:
+        </p>
+        {lines.map((e, i) => (
+          <div key={i} className="res-orig-entry">
+            <strong>{e.name || [e.title, e.company].filter(Boolean).join(', ')}</strong>
+            <ul>
+              {(e.bullets || []).map((b, j) => (
+                <li key={j}>{b}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    )
+  }
+  if (error) return <p className="error res-original">Couldn't show your file: {error}</p>
+  if (!url) return <p className="job-meta res-original">Loading your file…</p>
+  // Open the browser's PDF viewer at page width, without its thumbnail sidebar
+  const src = url.includes('#') ? url : `${url}#navpanes=0&view=FitH`
+  return <iframe className="res-original res-original-pdf" src={src} title={`Your resume: ${upload.filename}`} />
+}
+
+const STATUS_LABEL = { kept: 'Kept', dismissed: 'Dismissed' }
+
+function SuggestionsPanel({ lists, thinking, canApply, draft, hot, setHot, onFix, onAsk, onTailor, onMark, onApply, onDropList }) {
+  const [openId, setOpenId] = useState(null)
+  const [copied, setCopied] = useState(null)
+  const shownId = openId ?? lists[0]?.id
+
+  async function copy(item) {
+    try {
+      await navigator.clipboard.writeText(item.to)
+      setCopied(item.id)
+      setTimeout(() => setCopied((c) => (c === item.id ? null : c)), 1500)
+    } catch {
+      window.prompt('Copy this line:', item.to)
+    }
+  }
+
+  return (
+    <aside className="res-margin" aria-label="AI suggestions">
+      <div className="res-ai-buttons">
+        <button className="btn-ai" onClick={onFix} disabled={thinking}>
+          ✦ AI fix
+        </button>
+        <button className="btn-primary" onClick={onTailor} disabled={thinking}>
+          Tailor for a job…
+        </button>
+      </div>
+      {thinking && (
+        <p className="res-thinking" role="status">
+          <span className="spinner" aria-hidden="true" /> Reading your resume…
+        </p>
+      )}
+      {!thinking && lists.length === 0 && (
+        <p className="job-meta">
+          Press AI fix for suggestions on your bullets, or Tailor for a job for ones aimed at a posting you saved.
+          {canApply ? ' Nothing changes until you apply it.' : ' Your file is never changed.'}
+        </p>
+      )}
+
+      {lists.map((list) => {
+        const open = list.items.filter((i) => i.status === 'open').length
+        const shown = list.id === shownId
+        return (
+          <div key={list.id} className={`res-list ${shown ? 'shown' : ''}`}>
+            <button
+              className="res-list-head"
+              aria-expanded={shown}
+              onClick={() => setOpenId(shown ? '' : list.id)}
+            >
+              {list.job ? <CompanyLogo company={list.job.company} size={24} /> : <span className="res-list-icon">✦</span>}
+              <span className="res-list-name">
+                <strong>{list.job ? `${list.job.company} · ${list.job.title}` : list.ask ? `“${list.ask}”` : 'AI fix'}</strong>
+                <span className="job-meta">
+                  {formatDate(list.createdAt)} · {list.items.length} suggestion{list.items.length === 1 ? '' : 's'}
+                  {open > 0 && open < list.items.length && `, ${open} to review`}
+                </span>
+              </span>
+              {open > 0 && <span className="pill pill-pending">{open}</span>}
+            </button>
+            {shown && (
+              <div className="res-list-body">
+                {list.items.map((s) => {
+                  const stale = canApply && s.status === 'open' && bulletAt(draft, s) !== s.from
+                  return (
+                    <div
+                      key={s.id}
+                      className={`res-sug ${s.status} ${hot === s.id ? 'hot' : ''}`}
+                      onMouseEnter={() => setHot(s.id)}
+                      onMouseLeave={() => setHot(null)}
+                    >
+                      <div className="why">
+                        {s.why || 'Suggested rewrite'}
+                        {STATUS_LABEL[s.status] && <span className="res-sug-status">{STATUS_LABEL[s.status]}</span>}
+                      </div>
+                      {s.status !== 'dismissed' && <del>{s.from}</del>}
+                      <ins>{s.to}</ins>
+                      <div className="res-all">
+                        {s.status === 'open' && canApply && !stale && (
+                          <button className="btn-offer" onClick={() => onApply(list, s)}>
+                            ✓ Apply
+                          </button>
+                        )}
+                        {s.status !== 'dismissed' && (
+                          <button className="btn-secondary" onClick={() => copy(s)}>
+                            {copied === s.id ? 'Copied' : 'Copy'}
+                          </button>
+                        )}
+                        {s.status === 'open' && !canApply && (
+                          <button className="btn-offer" onClick={() => onMark(list, s, 'kept')}>
+                            ✓ Keep
+                          </button>
+                        )}
+                        {s.status === 'open' && (
+                          <button className="btn-reject" onClick={() => onMark(list, s, 'dismissed')}>
+                            ✕ Dismiss
+                          </button>
+                        )}
+                        {s.status !== 'open' && (
+                          <button className="link-button" onClick={() => onMark(list, s, 'open')}>
+                            Undo
+                          </button>
+                        )}
+                      </div>
+                      {stale && <p className="job-meta">This line has changed since, so it can't be applied.</p>}
+                    </div>
+                  )
+                })}
+                <button className="link-button res-list-drop" onClick={() => onDropList(list)}>
+                  Delete this list
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <AskBox disabled={thinking} onAsk={onAsk} />
+    </aside>
   )
 }
 
@@ -708,11 +850,9 @@ function AskBox({ disabled, onAsk }) {
   )
 }
 
-function TailorDialog({ from, onClose, onMake }) {
+function TailorDialog({ from, onClose, onPick }) {
   const [jobs, setJobs] = useState(null)
   const [pick, setPick] = useState(null)
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     getApplications()
@@ -722,10 +862,7 @@ function TailorDialog({ from, onClose, onMake }) {
           .map((a) => a.job)
           .filter((j) => j && !seen.has(j.id) && seen.add(j.id))
         setJobs(list)
-        if (list[0]) {
-          setPick(list[0].id)
-          setName(`${list[0].company} resume`)
-        }
+        if (list[0]) setPick(list[0].id)
       })
       .catch(() => setJobs([]))
   }, [])
@@ -745,18 +882,15 @@ function TailorDialog({ from, onClose, onMake }) {
         aria-modal="true"
         aria-label="Tailor for a job"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
-          if (!job) return
-          setBusy(true)
-          await onMake(job, name.trim() || `${job.company} resume`)
-          setBusy(false)
+          if (job) onPick(job)
         }}
       >
         <h3>Tailor for a job</h3>
         <p className="job-meta">
-          Pick one posting. You get a <strong>new copy</strong> of "{from}" with AI comments aimed at that job; this
-          one stays as it is.
+          Pick one posting. You get suggestions for "{from}" aimed at that job, saved next to it. Your resume itself
+          doesn't change.
         </p>
         {jobs === null && <p className="job-meta">Loading your saved jobs…</p>}
         {jobs?.length === 0 && (
@@ -768,15 +902,7 @@ function TailorDialog({ from, onClose, onMake }) {
           <div className="res-jobs" role="radiogroup" aria-label="Saved jobs">
             {jobs.map((j) => (
               <label key={j.id} className={pick === j.id ? 'on' : ''}>
-                <input
-                  type="radio"
-                  name="tailor-job"
-                  checked={pick === j.id}
-                  onChange={() => {
-                    setPick(j.id)
-                    setName(`${j.company} resume`)
-                  }}
-                />
+                <input type="radio" name="tailor-job" checked={pick === j.id} onChange={() => setPick(j.id)} />
                 <CompanyLogo company={j.company} size={30} />
                 <span>
                   <strong>{j.company}</strong>
@@ -787,18 +913,12 @@ function TailorDialog({ from, onClose, onMake }) {
             ))}
           </div>
         )}
-        {job && (
-          <label className="res-field">
-            Name of the new resume
-            <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-          </label>
-        )}
         <div className="dialog-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn-primary" disabled={!job || busy}>
-            {busy ? 'Making the copy…' : 'Make the copy'}
+          <button className="btn-primary" disabled={!job}>
+            Get suggestions
           </button>
         </div>
       </form>

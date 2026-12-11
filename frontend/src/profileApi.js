@@ -70,11 +70,6 @@ export function saveProfile(body) {
     : request('/api/profile', { method: 'PUT', body: JSON.stringify(body) })
 }
 
-// The tailor's 400 when there's nothing to tailor from
-export function isNoResumeError(status, message) {
-  return status === 400 && /base resume/i.test(message || '')
-}
-
 export async function uploadResume(file) {
   if (USE_MOCK) {
     await new Promise((resolve) => setTimeout(resolve, 800))

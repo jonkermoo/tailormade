@@ -40,7 +40,8 @@ Status key: ✅ built · 🛠 planned
 | GET · PATCH · DELETE | `/api/resumes/{id}` | One resume: read, rename / edit / make Main, delete | 4 | ✅ |
 | POST | `/api/resumes/{id}/pdf` | Render that resume as a PDF, get a link | 4 | ✅ |
 | GET | `/api/resumes/{id}/original` | Link to the file that was uploaded | 4 | ✅ |
-| POST | `/api/resumes/{id}/suggest` | AI comments: line rewrites to approve or deny | 4 | ✅ |
+| POST | `/api/resumes/{id}/suggest` | AI suggestions: line rewrites, saved as a list on the resume | 4 | ✅ |
+| PATCH · DELETE | `/api/resumes/{id}/suggestions/{listId}` | Mark a suggestion kept / dismissed / open, or delete a list | 4 | ✅ |
 | POST | `/api/negotiate` | Connect to live job alerts (SignalR) | 3 | ✅ |
 
 ## Jobs
@@ -249,19 +250,27 @@ One of my tailored versions: `versionId, jobId, applicationId, text, pdfUrl, mis
 
 Several named resumes per user ("Main resume", "Stripe resume", …). The
 **Main** one (`isMain`) is what `POST /api/tailor` and `/api/profile` use;
-saving it also updates the profile. Needs `db/migrations/002_named_resumes.sql`.
+saving it also updates the profile. Needs `db/migrations/002_named_resumes.sql`
+and `003_suggestion_lists.sql`.
+
+An uploaded resume is never rewritten: the app shows the original file, and
+AI fix / "Tailor for a job" save lists of suggested rewrites for the user to
+copy into their own file. Only resumes built in the app (`source: "form"`)
+are edited on the page.
 
 A resume in a list:
 
 ```json
 {"id": 4, "title": "Stripe resume", "source": "tailored", "isMain": false,
  "job": {"id": 91, "company": "Stripe", "title": "Backend Engineer"},
- "upload": null, "created_at": "…", "updated_at": "…"}
+ "upload": null, "suggestionLists": [{"id": "a1b2c3d4e5f6", "job": {"id": 91, "company": "Stripe",
+ "title": "Backend Engineer"}, "createdAt": "…", "count": 6, "open": 4}],
+ "created_at": "…", "updated_at": "…"}
 ```
 
 `source` is `upload`, `form` or `tailored`. `upload` is `{filename, uploaded_at}`
 for an uploaded resume. `GET /api/resumes/{id}` adds `profile` (the sections,
-same shape as `/api/profile`).
+same shape as `/api/profile`) and the full `suggestionLists` (see below).
 
 ### `GET /api/resumes` · `POST /api/resumes` ✅
 
@@ -290,18 +299,27 @@ Renders the resume with the tailor's Jake's-format template → `{pdfUrl}` (24-h
 ### `POST /api/resumes/{id}/suggest` ✅
 
 Body `{jobId?, ask?}`. A tailored copy uses its own job when `jobId` is left
-out. Prompt: `api/tailor/suggest.md`. Returns up to 8 comments; nothing is
-saved, the app applies the approved ones and saves with PATCH.
+out. Prompt: `api/tailor/suggest.md`. Returns up to 8 suggestions and saves
+them on the resume as a new list (newest first, 20 lists kept). The resume
+itself is not changed. `list` is `null` when there were no suggestions.
 
 ```json
 {"jobId": 91, "suggestions": [
   {"id": "e0.1", "section": "experience", "entry": 0, "bullet": 1,
    "from": "Helped clean sales data", "to": "Cleaned [number] months of sales data in Excel",
-   "why": "Lead with what you did; add the number if you have it"}]}
+   "why": "Lead with what you did; add the number if you have it"}],
+ "list": {"id": "a1b2c3d4e5f6", "job": {"id": 91, "company": "Stripe", "title": "Backend Engineer"},
+          "ask": null, "createdAt": "2026-12-11T15:00:00Z",
+          "items": [{"id": "e0.1", "…": "…", "status": "open"}]}}
 ```
 
 The code drops comments on lines that don't exist, unchanged lines, and any
 that name the hiring company when the resume never did.
+
+### `PATCH` · `DELETE /api/resumes/{id}/suggestions/{listId}` ✅
+
+PATCH `{itemId, status}` with status `open`, `kept` or `dismissed` → the list.
+DELETE removes the whole list. 404 for an unknown list or suggestion.
 
 ## Live alerts
 

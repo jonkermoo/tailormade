@@ -1,24 +1,31 @@
 import { useState } from 'react'
-import { tailorResume } from './tailorApi.js'
+import { listResumes, suggestEdits } from './resumesApi.js'
 
 // State for one "Tailor resume" button, used on job cards and tracker cards.
-// onTailored(result) lets the parent record the new resume version.
-export function useTailor({ jobId, applicationId, onTailored }) {
-  const [state, setState] = useState({ status: 'idle', result: null, error: null, errorStatus: null })
+// It never rewrites the resume: it asks for suggestions aimed at this job on
+// the Main resume, which are saved next to it in My resumes.
+export function useTailor({ jobId }) {
+  const [state, setState] = useState({ status: 'idle', result: null, error: null, noResume: false })
 
   async function run() {
-    setState({ status: 'loading', result: null, error: null, errorStatus: null })
+    setState({ status: 'loading', result: null, error: null, noResume: false })
     try {
-      const result = await tailorResume(jobId, applicationId)
-      setState({ status: 'done', result, error: null, errorStatus: null })
-      onTailored?.(result)
+      const { resumes = [] } = await listResumes()
+      const main = resumes.find((r) => r.isMain)
+      if (!main) {
+        setState({ status: 'error', result: null, error: null, noResume: true })
+        return
+      }
+      const data = await suggestEdits(main.id, { jobId })
+      setState({ status: 'done', result: { resume: main, suggestions: data.suggestions || [] }, error: null, noResume: false })
     } catch (err) {
-      setState({ status: 'error', result: null, error: err.message, errorStatus: err.status ?? null })
+      const noBullets = err.status === 400 && /bullet/i.test(err.message || '')
+      setState({ status: 'error', result: null, error: err.message, noResume: noBullets })
     }
   }
 
   function close() {
-    setState({ status: 'idle', result: null, error: null, errorStatus: null })
+    setState({ status: 'idle', result: null, error: null, noResume: false })
   }
 
   return { ...state, run, close }

@@ -1,12 +1,16 @@
 // My resumes: several named resumes per user. Shapes follow docs/api.md.
-//   GET    /api/resumes                → { resumes: [{ id, title, source, isMain, job, upload, updated_at }] }
+//   GET    /api/resumes                → { resumes: [{ id, title, source, isMain, job, upload, suggestionLists, updated_at }] }
 //   POST   /api/resumes                  { title, profile, source } or { fromId, jobId?, title? }
-//   GET    /api/resumes/{id}           → the resume with profile (its sections)
+//   GET    /api/resumes/{id}           → the resume with profile (its sections) and suggestionLists
 //   PATCH  /api/resumes/{id}             { title?, profile?, isMain? }
 //   DELETE /api/resumes/{id}
 //   POST   /api/resumes/{id}/pdf       → { pdfUrl }
 //   GET    /api/resumes/{id}/original  → { url, filename }
-//   POST   /api/resumes/{id}/suggest     { jobId?, ask? } → { suggestions: [{ id, section, entry, bullet, from, to, why }] }
+//   POST   /api/resumes/{id}/suggest     { jobId?, ask? } → { suggestions: [...], list }  (the list is saved on the resume)
+//   PATCH  /api/resumes/{id}/suggestions/{listId}  { itemId, status: open | kept | dismissed } → the list
+//   DELETE /api/resumes/{id}/suggestions/{listId}
+// A saved list: { id, job: { id, company, title } | null, ask, createdAt,
+//                 items: [{ id, section, entry, bullet, from, to, why, status }] }
 import { USE_MOCK, loadLocal, mockError, request, saveLocal } from './api.js'
 
 export function listResumes() {
@@ -36,7 +40,7 @@ export function resumePdf(id) {
 }
 
 export function resumeOriginal(id) {
-  return USE_MOCK ? mock.noFiles() : request(`/api/resumes/${id}/original`)
+  return USE_MOCK ? mock.original(id) : request(`/api/resumes/${id}/original`)
 }
 
 export function suggestEdits(id, { jobId, ask } = {}) {
@@ -46,6 +50,18 @@ export function suggestEdits(id, { jobId, ask } = {}) {
   return USE_MOCK
     ? mock.suggest(id, body)
     : request(`/api/resumes/${id}/suggest`, { method: 'POST', body: JSON.stringify(body) })
+}
+
+export function markSuggestion(id, listId, itemId, status) {
+  return USE_MOCK
+    ? mock.mark(id, listId, itemId, status)
+    : request(`/api/resumes/${id}/suggestions/${listId}`, { method: 'PATCH', body: JSON.stringify({ itemId, status }) })
+}
+
+export function deleteSuggestionList(id, listId) {
+  return USE_MOCK
+    ? mock.dropList(id, listId)
+    : request(`/api/resumes/${id}/suggestions/${listId}`, { method: 'DELETE' })
 }
 
 // Bullet lines by id, the same way the API numbers them: e0.1 = experience 0, bullet 1
@@ -59,7 +75,37 @@ const KEY = 'tailormade.resumes'
 const PROFILE_KEY = 'tailormade.profile' // what the Tailor button's mock reads
 
 const now = () => new Date().toISOString()
-const summary = ({ profile, ...rest }) => rest // eslint-disable-line no-unused-vars
+const summary = ({ profile, suggestionLists = [], ...rest }) => ({ // eslint-disable-line no-unused-vars
+  ...rest,
+  suggestionLists: suggestionLists.map(({ items = [], ...l }) => ({
+    id: l.id, job: l.job, createdAt: l.createdAt,
+    count: items.length, open: items.filter((i) => i.status === 'open').length,
+  })),
+})
+
+// A one-page PDF with a few lines of text, so "the original file" has something to show in mock mode
+function mockPdf(lines) {
+  const esc = (t) => t.replace(/[\\()]/g, (c) => `\\${c}`)
+  const text = lines.map((t, i) => `BT /F1 ${i ? 11 : 20} Tf 72 ${740 - i * 22} Td (${esc(t)}) Tj ET`).join('\n')
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
+  ]
+  let out = '%PDF-1.4\n'
+  const offsets = objs.map((o, i) => {
+    const at = out.length
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`
+    return at
+  })
+  const xref = out.length
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`
+  out += offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
+  return URL.createObjectURL(new Blob([out], { type: 'application/pdf' }))
+}
 
 function profileText(p) {
   const lines = [p.name]
@@ -176,6 +222,32 @@ const mock = {
     store(rest)
     return { deleted: r.id }
   },
+  async original(id) {
+    const r = find(load(), id)
+    if (!r.profile?.upload) throw mockError("This resume wasn't uploaded as a file", 404)
+    const p = r.profile
+    const lines = [p.name || 'Your name', '(Mock mode: a stand-in for your uploaded file.)']
+    for (const e of p.experience || []) lines.push('', `${e.title}, ${e.company}`, ...(e.bullets || []).map((b) => `- ${b}`))
+    for (const e of p.projects || []) lines.push('', e.name, ...(e.bullets || []).map((b) => `- ${b}`))
+    return { url: mockPdf(lines), filename: r.profile.upload.filename }
+  },
+  async mark(id, listId, itemId, status) {
+    const list = load()
+    const r = find(list, id)
+    const lst = (r.suggestionLists || []).find((l) => l.id === listId)
+    const item = lst?.items.find((i) => i.id === itemId)
+    if (!item) throw mockError("That suggestion wasn't found", 404)
+    item.status = status
+    saveLocal(KEY, list)
+    return lst
+  },
+  async dropList(id, listId) {
+    const list = load()
+    const r = find(list, id)
+    r.suggestionLists = (r.suggestionLists || []).filter((l) => l.id !== listId)
+    saveLocal(KEY, list)
+    return { deleted: listId }
+  },
   async noFiles() {
     throw mockError('PDFs and original files need the live API (they live in Blob Storage).', 501)
   },
@@ -202,6 +274,20 @@ const mock = {
     const jobId = body.jobId || r.job?.id
     if (jobId && out[0]) out[0].why = `Matches what ${MOCK_JOBS[jobId]?.company || 'the job'} asks for`
     if (body.ask) out.splice(3)
-    return { suggestions: out, jobId: jobId || null }
+    let saved = null
+    if (out.length) {
+      const all = load()
+      const target = find(all, id)
+      saved = {
+        id: Math.random().toString(36).slice(2, 14),
+        job: jobId ? MOCK_JOBS[jobId] || { id: jobId, company: 'Company', title: 'Job' } : null,
+        ask: body.ask || null,
+        createdAt: now(),
+        items: out.map((s) => ({ ...s, status: 'open' })),
+      }
+      target.suggestionLists = [saved, ...(target.suggestionLists || [])].slice(0, 20)
+      saveLocal(KEY, all)
+    }
+    return { suggestions: out, jobId: jobId || null, list: saved }
   },
 }
