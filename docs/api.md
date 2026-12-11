@@ -36,6 +36,11 @@ Status key: ✅ built · 🛠 planned
 | POST | `/api/profile/upload` | Read an uploaded PDF/Word resume into the form | 3 | ✅ |
 | POST | `/api/tailor` | Tailor my resume to a job (text + PDF) | 3 | ✅ |
 | GET | `/api/resume-versions/{id}` | One tailored version, with a fresh PDF link | 3 | ✅ |
+| GET · POST | `/api/resumes` | My named resumes: list, create (blank, from an upload, or a copy for a job) | 4 | ✅ |
+| GET · PATCH · DELETE | `/api/resumes/{id}` | One resume: read, rename / edit / make Main, delete | 4 | ✅ |
+| POST | `/api/resumes/{id}/pdf` | Render that resume as a PDF, get a link | 4 | ✅ |
+| GET | `/api/resumes/{id}/original` | Link to the file that was uploaded | 4 | ✅ |
+| POST | `/api/resumes/{id}/suggest` | AI comments: line rewrites to approve or deny | 4 | ✅ |
 | POST | `/api/negotiate` | Connect to live job alerts (SignalR) | 3 | ✅ |
 
 ## Jobs
@@ -239,6 +244,64 @@ Response, `201`:
 ### `GET /api/resume-versions/{id}` ✅
 
 One of my tailored versions: `versionId, jobId, applicationId, text, pdfUrl, missingSkills, tailored, created_at` (the tailored fields are only inside `tailored` here), with a fresh 24-hour `pdfUrl`. Use it for the tracker card's `resume_version_id`.
+
+## My resumes
+
+Several named resumes per user ("Main resume", "Stripe resume", …). The
+**Main** one (`isMain`) is what `POST /api/tailor` and `/api/profile` use;
+saving it also updates the profile. Needs `db/migrations/002_named_resumes.sql`.
+
+A resume in a list:
+
+```json
+{"id": 4, "title": "Stripe resume", "source": "tailored", "isMain": false,
+ "job": {"id": 91, "company": "Stripe", "title": "Backend Engineer"},
+ "upload": null, "created_at": "…", "updated_at": "…"}
+```
+
+`source` is `upload`, `form` or `tailored`. `upload` is `{filename, uploaded_at}`
+for an uploaded resume. `GET /api/resumes/{id}` adds `profile` (the sections,
+same shape as `/api/profile`).
+
+### `GET /api/resumes` · `POST /api/resumes` ✅
+
+POST body, one of:
+- `{title, profile, source: "upload"|"form"}`: a new resume. To upload, call
+  `POST /api/profile/upload` first and send its `profile` here.
+- `{fromId, jobId?, title?}`: a copy of resume `fromId`. With `jobId` it is a
+  tailored copy for that job, titled "{company} resume" unless you send one.
+
+A user's first resume becomes Main. Up to 30 per user. Returns 201 with the
+full resume.
+
+### `GET` · `PATCH` · `DELETE /api/resumes/{id}` ✅
+
+PATCH any of `{title, profile, isMain: true}`. Deleting Main promotes the most
+recently edited resume. 404 for someone else's resume.
+
+### `POST /api/resumes/{id}/pdf` ✅
+
+Renders the resume with the tailor's Jake's-format template → `{pdfUrl}` (24-hour link).
+
+### `GET /api/resumes/{id}/original` ✅
+
+`{url, filename}` for an uploaded resume's original file; 404 otherwise.
+
+### `POST /api/resumes/{id}/suggest` ✅
+
+Body `{jobId?, ask?}`. A tailored copy uses its own job when `jobId` is left
+out. Prompt: `api/tailor/suggest.md`. Returns up to 8 comments; nothing is
+saved, the app applies the approved ones and saves with PATCH.
+
+```json
+{"jobId": 91, "suggestions": [
+  {"id": "e0.1", "section": "experience", "entry": 0, "bullet": 1,
+   "from": "Helped clean sales data", "to": "Cleaned [number] months of sales data in Excel",
+   "why": "Lead with what you did; add the number if you have it"}]}
+```
+
+The code drops comments on lines that don't exist, unchanged lines, and any
+that name the hiring company when the resume never did.
 
 ## Live alerts
 
