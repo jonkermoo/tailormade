@@ -352,7 +352,7 @@ function TrackerCard({ app, saving, dragging, onOpen, onDragStart, onDragEnd }) 
 }
 
 function CardDrawer({ app, saving, onClose, onStatus, onNotes, onRemove }) {
-  const tailor = useTailor({ jobId: app.job.id })
+  const tailor = useTailor({ job: app.job })
   const [job, setJob] = useState(null) // full job: location, link, description
   const closeRef = useRef(null)
 
@@ -420,7 +420,7 @@ function CardDrawer({ app, saving, onClose, onStatus, onNotes, onRemove }) {
           <TailorButton tailor={tailor} />
         </div>
         <ResumeVersion app={app} />
-        <TailorPanel tailor={tailor} />
+        <TailorPanel tailor={tailor} job={app.job} />
         <div className="drawer-footer">
           <button className="btn-remove" onClick={onRemove}>
             Remove from tracker

@@ -214,7 +214,7 @@ function JobCard({ job, app, onSave, onUnsave }) {
 
 // Loaded on first open: the full description and every listing of the job
 function JobDetails({ job }) {
-  const tailor = useTailor({ jobId: job.id })
+  const tailor = useTailor({ job })
   const [full, setFull] = useState(null)
   const [state, setState] = useState('loading')
 
@@ -260,7 +260,7 @@ function JobDetails({ job }) {
       <div className="job-actions">
         <TailorButton tailor={tailor} />
       </div>
-      <TailorPanel tailor={tailor} />
+      <TailorPanel tailor={tailor} job={job} />
     </div>
   )
 }

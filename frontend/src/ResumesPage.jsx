@@ -15,6 +15,7 @@ import {
 import { MAX_UPLOAD_BYTES, uploadResume } from './profileApi.js'
 import { getApplications } from './trackerApi.js'
 import { CompanyLogo } from './jobBits.jsx'
+import { TailorChoice } from './Tailor.jsx'
 import { formatDate } from './jobUtils.js'
 import './resumes.css'
 
@@ -24,9 +25,16 @@ import './resumes.css'
 // the user to copy into their own file. A resume started from a blank page is
 // edited right here in Jake's layout, and its suggestions can be applied.
 function ResumesPage() {
-  const [openId, setOpenId] = useState(null)
-  if (openId) return <ResumeEditor key={openId} id={openId} onBack={() => setOpenId(null)} />
-  return <Dashboard onOpen={setOpenId} />
+  // #resume/12 (from the Tailor panel on a job) opens resume 12 straight away
+  const [openId, setOpenId] = useState(() => Number(window.location.hash.split('/')[1]) || null)
+
+  function show(id) {
+    setOpenId(id)
+    window.history.replaceState(null, '', id ? `#resume/${id}` : '#resume')
+  }
+
+  if (openId) return <ResumeEditor key={openId} id={openId} onBack={() => show(null)} onOpen={show} />
+  return <Dashboard onOpen={show} />
 }
 
 // ---------- Dashboard ----------
@@ -212,7 +220,7 @@ function NewResumeCard({ onCreated, onError }) {
 }
 
 function SourceChip({ resume }) {
-  if (resume.source === 'tailored' && resume.job) {
+  if (resume.job) {
     return (
       <span className="chip chip-tailored">
         For {resume.job.company} · {resume.job.title}
@@ -392,7 +400,7 @@ function cleaned(d) {
 
 const lineId = (section, i, j) => `${section[0]}${i}.${j}`
 
-function ResumeEditor({ id, onBack }) {
+function ResumeEditor({ id, onBack, onOpen }) {
   const [resume, setResume] = useState(null)
   const [draft, setDraft] = useState(null)
   const [title, setTitle] = useState('')
@@ -454,6 +462,21 @@ function ResumeEditor({ id, onBack }) {
       setError(`Couldn't save: ${err.message}`)
       setStatus('ready')
       return null
+    }
+  }
+
+  // "Tailor for a job" can put the suggestions on a new copy instead of this resume
+  async function tailorAsCopy(job, copyTitle) {
+    if (dirty && !(await save())) return
+    setError(null)
+    setAi('thinking')
+    try {
+      const copy = await createResume({ fromId: id, jobId: job.id, title: copyTitle })
+      await suggestEdits(copy.id, { jobId: job.id })
+      onOpen(copy.id)
+    } catch (err) {
+      setError(`Couldn't make the copy: ${err.message}`)
+      setAi('idle')
     }
   }
 
@@ -646,11 +669,12 @@ function ResumeEditor({ id, onBack }) {
 
       {tailorOpen && (
         <TailorDialog
-          from={title || resume.title}
+          resume={{ ...resume, title: title || resume.title }}
           onClose={() => setTailorOpen(false)}
-          onPick={(job) => {
+          onPick={(job, choice) => {
             setTailorOpen(false)
-            runAi({ job })
+            if (choice.copy) tailorAsCopy(job, choice.title)
+            else runAi({ job })
           }}
         />
       )}
@@ -850,7 +874,7 @@ function AskBox({ disabled, onAsk }) {
   )
 }
 
-function TailorDialog({ from, onClose, onPick }) {
+function TailorDialog({ resume, onClose, onPick }) {
   const [jobs, setJobs] = useState(null)
   const [pick, setPick] = useState(null)
 
@@ -876,22 +900,15 @@ function TailorDialog({ from, onClose, onPick }) {
   const job = jobs?.find((j) => j.id === pick)
   return (
     <div className="dialog-backdrop" onClick={onClose}>
-      <form
+      <div
         className="dialog res-dialog"
         role="dialog"
         aria-modal="true"
         aria-label="Tailor for a job"
         onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (job) onPick(job)
-        }}
       >
         <h3>Tailor for a job</h3>
-        <p className="job-meta">
-          Pick one posting. You get suggestions for "{from}" aimed at that job, saved next to it. Your resume itself
-          doesn't change.
-        </p>
+        <p className="job-meta">Pick one posting to get suggestions for "{resume.title}" aimed at that job.</p>
         {jobs === null && <p className="job-meta">Loading your saved jobs…</p>}
         {jobs?.length === 0 && (
           <p className="empty">
@@ -913,15 +930,23 @@ function TailorDialog({ from, onClose, onPick }) {
             ))}
           </div>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn-primary" disabled={!job}>
-            Get suggestions
-          </button>
-        </div>
-      </form>
+        {job ? (
+          <TailorChoice
+            key={job.id}
+            resumes={[resume]}
+            fixedId={resume.id}
+            job={job}
+            onCancel={onClose}
+            onGo={(choice) => onPick(job, choice)}
+          />
+        ) : (
+          <div className="dialog-actions">
+            <button type="button" className="btn-secondary" onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
