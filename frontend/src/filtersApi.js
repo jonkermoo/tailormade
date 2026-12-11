@@ -49,6 +49,21 @@ export function getJobs(filters) {
   return USE_MOCK ? Promise.resolve(mockJobs(filters)) : request(jobsQuery(filters))
 }
 
+// One job with its full description and every listing it was found on
+export function getJob(id) {
+  if (USE_MOCK) {
+    const job = MOCK_JOBS.find((j) => j.id === id)
+    return Promise.resolve(
+      job && {
+        ...job,
+        description: 'Sample description for local testing. The real API sends the text from the job board, when the board provides one.',
+        sources: [{ source: job.source, url: job.url }],
+      },
+    )
+  }
+  return request(`/api/jobs/${id}`)
+}
+
 function toSaved(name, filters) {
   return {
     name,
