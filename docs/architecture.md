@@ -1,5 +1,76 @@
 # Architecture
 
+## As built (December 2026)
+
+```mermaid
+flowchart LR
+    user([Browser])
+    gh[GitHub repo<br/>jonkermoo/tailormade]
+
+    subgraph actions[GitHub Actions]
+        swawf[swa.yml<br/>build on PR, deploy on main]
+        wkwf[worker.yml<br/>pytest, deploy on main]
+    end
+
+    subgraph swa[Static Web App tailormade-swa · Free · centralus]
+        react[React app<br/>frontend/ → dist]
+        api[Managed API, Python<br/>api/ : jobs, filters,<br/>applications, tailor]
+        auth[GitHub sign-in<br/>/.auth/login/github]
+    end
+
+    subgraph worker[Function App tailormadefunction · Flex Consumption · belgiumcentral]
+        crawl[crawl_jobs<br/>timer, daily]
+        proc[process_job<br/>queue trigger]
+    end
+
+    subgraph storage[Storage tailormadeblob]
+        raw[(Blob raw-crawls)]
+        resumes[(Blob resumes)]
+        queue[[Queue jobs-to-process]]
+    end
+
+    sql[(Azure SQL tailormade-db<br/>free offer, serverless · centralus)]
+    openai[Azure OpenAI tailormade-openai<br/>centralus]
+    signalr[SignalR Service tailormade-signalr<br/>Free, serverless · centralus]
+    sources[Greenhouse · Lever APIs<br/>Adzuna, USAJobs: code ready,<br/>waiting on API keys]
+    mi[Managed identity<br/>tailormade-gh-deploy<br/>OIDC, worker only]
+
+    user -->|HTTPS| react
+    user --> auth
+    react -->|/api/*, signed in| api
+    api --> sql
+    api -->|tailor prompt| openai
+    api -->|resume PDF| resumes
+    user -. live alerts .- signalr
+
+    crawl --> sources
+    crawl --> raw
+    crawl --> queue
+    queue --> proc
+    proc --> sql
+    proc -->|score ≥ 70| signalr
+
+    gh --> swawf
+    gh --> wkwf
+    swawf -->|deployment token, no OIDC| swa
+    wkwf -->|azure/login| mi
+    mi -->|Website Contributor| worker
+```
+
+Everything is in resource group `tailormade` on the Azure for Students subscription. Storage and the worker are in belgiumcentral; SQL, the Static Web App, OpenAI, SignalR and the deploy identity are in centralus. `infra/main.bicep` describes the same resources; it is documentation and must not be deployed as is (see the warning at the top of that file).
+
+What runs live today, and what is built but not yet run live:
+- **Live:** the daily crawl of Greenhouse and Lever boards, the queue processor (dedupe, score, save to SQL), the job feed, saved filters and GitHub sign-in. Known issue: saving a filter with Min score left blank fails, because the frontend sends `min_score: null` and the API rejects it.
+- **Built and tested, not yet run live:** live alerts through SignalR, the resume tailor (Azure OpenAI and the PDF in Blob `resumes`) and the application tracker. Unit tests cover them; none has been run end to end on the deployed site.
+- **Code ready, waiting on API keys:** the Adzuna and USAJobs fetchers in `worker/crawler/sources.py`.
+- Greenhouse postings are stored without a description (the crawler doesn't request it), so their keyword match uses the title only and Tailor has no posting text to work from. Lever postings include one.
+
+Deploys: `swa.yml` deploys the React app and the managed API with the SWA deployment token. Only `worker.yml` signs in to Azure with OIDC, through `tailormade-gh-deploy`.
+
+Sign-in: `/api/*` needs the `authenticated` role (GitHub login) except `/api/health`. The API reads the user from the `x-ms-client-principal` header that Static Web Apps adds.
+
+## Original design
+
 ![Architecture diagram](architecture/tailormade-architecture.png)
 
 ## Following one job through the system
