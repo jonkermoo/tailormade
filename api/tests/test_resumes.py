@@ -239,9 +239,16 @@ def test_suggest_uses_the_copys_job(fake_db, monkeypatch):
     fake_db.on("FROM resumes r", row(job_id=9, is_base=0))
     fake_db.on("FROM jobs WHERE id", {"id": 9, "company": "Stripe", "title": "Backend",
                                       "description": "Build APIs"})
+    fake_db.on("UPDATE resumes SET suggestions_json", 1)
     data = body_of(call(resumes_api.resume_suggestions, "POST", {"ask": "punchier"}, rid=3))
     assert data["jobId"] == 9 and data["suggestions"][0]["to"] == "Built a React tracker"
     assert "Backend at Stripe" in sent["user"] and "punchier" in sent["user"]
+    # Saved on the resume as a list tied to the job
+    lst = data["list"]
+    assert lst["job"] == {"id": 9, "company": "Stripe", "title": "Backend"} and lst["ask"] == "punchier"
+    assert lst["items"][0]["status"] == "open" and lst["items"][0]["from"] == "Made a tracker"
+    saved = json.loads(fake_db.sql_calls("UPDATE resumes SET suggestions_json")[0][2][0])
+    assert saved[0]["id"] == lst["id"]
 
 
 def test_suggest_needs_bullets(fake_db, monkeypatch):
@@ -257,3 +264,88 @@ def test_suggest_gives_up_after_two_bad_replies(fake_db, monkeypatch):
     fake_db.on("FROM resumes r", row())
     assert call(resumes_api.resume_suggestions, "POST", {}, rid=3).status_code == 502
     assert len(calls) == 2
+
+
+# --- saved suggestion lists --------------------------------------------------
+
+LISTS = [{"id": "new1", "job": None, "ask": None, "createdAt": "2026-12-11T10:00:00Z",
+          "items": [{"id": "s1", "from": "a", "to": "b", "why": "", "status": "open"},
+                    {"id": "s2", "from": "c", "to": "d", "why": "", "status": "kept"}]},
+         {"id": "old1", "job": {"id": 9, "company": "Stripe", "title": "Backend"}, "ask": None,
+          "createdAt": "2026-12-10T10:00:00Z", "items": []}]
+
+
+def lists_call(method, body=None, list_id="new1"):
+    req = make_request(method, "/api/resumes/3/suggestions/x",
+                       route_params={"id": "3", "listId": list_id}, body=body)
+    return resumes_api.suggestion_list(req)
+
+
+def test_list_summarises_saved_lists_and_detail_has_them_whole(fake_db):
+    fake_db.on("FROM resumes r", [row(suggestions_json=json.dumps(LISTS))])
+    card = body_of(call(resumes_api.resumes, "GET"))["resumes"][0]
+    assert card["suggestionLists"][0] == {"id": "new1", "job": None, "createdAt": "2026-12-11T10:00:00Z",
+                                          "count": 2, "open": 1}
+    assert card["suggestionLists"][1]["job"]["company"] == "Stripe"
+    fake_db.rules[-1] = ("FROM resumes r", row(suggestions_json=json.dumps(LISTS)))
+    full = body_of(call(resumes_api.resume, "GET", rid=3))
+    assert full["suggestionLists"][0]["items"][1]["status"] == "kept"
+
+
+def test_bad_or_missing_suggestions_json_is_an_empty_list(fake_db):
+    fake_db.on("FROM resumes r", row(suggestions_json="not json"))
+    assert body_of(call(resumes_api.resume, "GET", rid=3))["suggestionLists"] == []
+
+
+def test_mark_a_suggestion_kept(fake_db):
+    fake_db.on("FROM resumes r", row(suggestions_json=json.dumps(LISTS)))
+    fake_db.on("UPDATE resumes SET suggestions_json", 1)
+    data = body_of(lists_call("PATCH", {"itemId": "s1", "status": "kept"}))
+    assert data["items"][0]["status"] == "kept"
+    saved = json.loads(fake_db.sql_calls("UPDATE resumes SET suggestions_json")[0][2][0])
+    assert saved[0]["items"][0]["status"] == "kept" and len(saved) == 2
+
+
+@pytest.mark.parametrize("body, list_id, code", [
+    ({"itemId": "s1", "status": "applied"}, "new1", 400),
+    ({"itemId": "nope", "status": "kept"}, "new1", 404),
+    ({"itemId": "s1", "status": "kept"}, "missing", 404),
+])
+def test_mark_rejects_bad_input(fake_db, body, list_id, code):
+    fake_db.on("FROM resumes r", row(suggestions_json=json.dumps(LISTS)))
+    fake_db.on("UPDATE resumes SET suggestions_json", 1)
+    assert lists_call("PATCH", body, list_id).status_code == code
+    assert not fake_db.sql_calls("UPDATE resumes SET suggestions_json")
+
+
+def test_delete_a_list(fake_db):
+    fake_db.on("FROM resumes r", row(suggestions_json=json.dumps(LISTS)))
+    fake_db.on("UPDATE resumes SET suggestions_json", 1)
+    assert body_of(lists_call("DELETE", list_id="old1")) == {"deleted": "old1"}
+    saved = json.loads(fake_db.sql_calls("UPDATE resumes SET suggestions_json")[0][2][0])
+    assert [x["id"] for x in saved] == ["new1"]
+
+
+def test_lists_of_another_users_resume_are_404(fake_db):
+    fake_db.on("FROM resumes r", None)
+    assert lists_call("DELETE").status_code == 404
+
+
+def test_saved_lists_are_capped(fake_db, monkeypatch):
+    monkeypatch.setattr(llm, "settings", lambda: ("e", "k", "d"))
+    monkeypatch.setattr(llm, "chat_json", lambda *a, **k: json.dumps(
+        {"suggestions": [{"line": "e0.0", "text": "Wrote SQL queries for reports", "why": "x"}]}))
+    many = [{"id": f"l{i}", "job": None, "items": []} for i in range(resumes_api.MAX_LISTS)]
+    fake_db.on("FROM resumes r", row(suggestions_json=json.dumps(many)))
+    fake_db.on("UPDATE resumes SET suggestions_json", 1)
+    call(resumes_api.resume_suggestions, "POST", {}, rid=3)
+    saved = json.loads(fake_db.sql_calls("UPDATE resumes SET suggestions_json")[0][2][0])
+    assert len(saved) == resumes_api.MAX_LISTS and saved[-1]["id"] == "l18"
+
+
+def test_no_suggestions_saves_no_list(fake_db, monkeypatch):
+    monkeypatch.setattr(llm, "settings", lambda: ("e", "k", "d"))
+    monkeypatch.setattr(llm, "chat_json", lambda *a, **k: json.dumps({"suggestions": []}))
+    fake_db.on("FROM resumes r", row())
+    data = body_of(call(resumes_api.resume_suggestions, "POST", {}, rid=3))
+    assert data["list"] is None and not fake_db.sql_calls("UPDATE resumes SET suggestions_json")

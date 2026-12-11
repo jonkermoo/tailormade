@@ -76,6 +76,7 @@ CREATE TABLE resumes (
     profile_json    NVARCHAR(MAX) NULL,                    -- sections (migration 002)
     source          NVARCHAR(20) NOT NULL DEFAULT 'form',  -- upload | form | tailored
     job_id          BIGINT NULL,                           -- job a tailored copy is for
+    suggestions_json NVARCHAR(MAX) NULL,                   -- saved AI suggestion lists (migration 003)
     created_at      DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
     updated_at      DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
 );

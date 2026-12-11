@@ -259,19 +259,6 @@ function Tracker() {
           onStatus={(newStatus) => setCardStatus(openApp, newStatus)}
           onNotes={(notes) => save(openApp.id, { notes })}
           onRemove={() => remove(openApp)}
-          onTailored={(result) =>
-            setApplications((apps) =>
-              apps.map((a) =>
-                a.id === openApp.id
-                  ? {
-                      ...a,
-                      resume_version_id: result.versionId ?? a.resume_version_id,
-                      resume_version: result.version ?? a.resume_version,
-                    }
-                  : a,
-              ),
-            )
-          }
         />
       )}
 
@@ -364,8 +351,8 @@ function TrackerCard({ app, saving, dragging, onOpen, onDragStart, onDragEnd }) 
   )
 }
 
-function CardDrawer({ app, saving, onClose, onStatus, onNotes, onRemove, onTailored }) {
-  const tailor = useTailor({ jobId: app.job.id, applicationId: app.id, onTailored })
+function CardDrawer({ app, saving, onClose, onStatus, onNotes, onRemove }) {
+  const tailor = useTailor({ jobId: app.job.id })
   const [job, setJob] = useState(null) // full job: location, link, description
   const closeRef = useRef(null)
 

@@ -207,14 +207,14 @@ function JobCard({ job, app, onSave, onUnsave }) {
           {saveButton}
         </div>
       </div>
-      {open && <JobDetails job={job} applicationId={app?.id ?? undefined} />}
+      {open && <JobDetails job={job} />}
     </li>
   )
 }
 
 // Loaded on first open: the full description and every listing of the job
-function JobDetails({ job, applicationId }) {
-  const tailor = useTailor({ jobId: job.id, applicationId })
+function JobDetails({ job }) {
+  const tailor = useTailor({ jobId: job.id })
   const [full, setFull] = useState(null)
   const [state, setState] = useState('loading')
 

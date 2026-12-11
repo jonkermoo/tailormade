@@ -7,7 +7,13 @@ PATCH  /api/resumes/{id}            {title?, profile?, isMain: true}
 DELETE /api/resumes/{id}
 POST   /api/resumes/{id}/pdf        render the PDF now -> {pdfUrl}
 GET    /api/resumes/{id}/original   the uploaded file -> {url, filename}
-POST   /api/resumes/{id}/suggest    {jobId?, ask?} -> {suggestions: [...]} (AI comments)
+POST   /api/resumes/{id}/suggest    {jobId?, ask?} -> {suggestions, list} (saved AI suggestions)
+PATCH  /api/resumes/{id}/suggestions/{listId}   {itemId, status}  open | kept | dismissed
+DELETE /api/resumes/{id}/suggestions/{listId}
+
+The app never rewrites an uploaded resume: AI fix and "Tailor for a job"
+save a list of suggested rewrites on the resume (resumes.suggestions_json)
+that the user copies into their own file.
 
 The Main resume (resumes.is_base) is the one the Tailor button and
 /api/profile use, so saving it also updates users.profile_json and the
@@ -20,6 +26,8 @@ source "upload".
 import json
 import logging
 import time
+import uuid
+from datetime import datetime, timezone
 
 import azure.functions as func
 
@@ -36,9 +44,12 @@ MAX_TITLE = 120
 MAX_RESUMES = 30
 MAX_TEXT_CHARS = 20000
 RETRY_IF_UNDER_SECONDS = 18
+MAX_LISTS = 20
+ITEM_STATUSES = ("open", "kept", "dismissed")
 
 _SELECT = """
-SELECT r.id, r.title, r.source, r.is_base, r.job_id, r.profile_json, r.created_at, r.updated_at,
+SELECT r.id, r.title, r.source, r.is_base, r.job_id, r.profile_json, r.suggestions_json,
+       r.created_at, r.updated_at,
        j.company AS job_company, j.title AS job_title
 FROM resumes r
 LEFT JOIN jobs j ON j.id = r.job_id
@@ -53,6 +64,20 @@ def _profile(raw):
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _lists(row):
+    try:
+        data = json.loads(row.get("suggestions_json") or "[]")
+    except ValueError:
+        return []
+    return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+
+
+def _list_summary(lst):
+    items = lst.get("items") or []
+    return {"id": lst.get("id"), "job": lst.get("job"), "createdAt": lst.get("createdAt"),
+            "count": len(items), "open": sum(1 for i in items if i.get("status") == "open")}
 
 
 def _shape(row, full=False):
@@ -70,8 +95,12 @@ def _shape(row, full=False):
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+    lists = _lists(row)
     if full:
         out["profile"] = profile
+        out["suggestionLists"] = lists
+    else:
+        out["suggestionLists"] = [_list_summary(x) for x in lists]
     return out
 
 
@@ -295,8 +324,57 @@ def resume_suggestions(req: func.HttpRequest) -> func.HttpResponse:
         reply = llm.chat_json(system, message, temperature=0.3)
         suggestions = resume_suggest.parse_reply(reply, profile, job)
         if suggestions is not None:
-            return json_response({"suggestions": suggestions, "jobId": job_id})
+            saved = _save_list(user_id, resume_id, job, ask, suggestions) if suggestions else None
+            return json_response({"suggestions": suggestions, "jobId": job_id, "list": saved})
         log.warning("Suggest reply was not valid JSON (attempt %d)", attempt)
         if time.monotonic() - started > RETRY_IF_UNDER_SECONDS:
             break
     raise ApiError(502, "The AI model sent back a reply we couldn't use. Please try again.")
+
+
+def _save_list(user_id, resume_id, job, ask, suggestions):
+    """Keep the suggestions on the resume, newest list first."""
+    lst = {
+        "id": uuid.uuid4().hex[:12],
+        "job": {"id": job["id"], "company": job["company"], "title": job["title"]} if job else None,
+        "ask": (ask or "").strip()[:300] or None,
+        "createdAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "items": [{**s, "status": "open"} for s in suggestions],
+    }
+    with dbmod.open_db() as db:
+        row = _owned(db, user_id, resume_id)
+        lists = ([lst] + _lists(row))[:MAX_LISTS]
+        db.execute("UPDATE resumes SET suggestions_json = ? WHERE id = ? AND user_id = ?",
+                   (json.dumps(lists), resume_id, user_id))
+    return lst
+
+
+@bp.route(route="resumes/{id}/suggestions/{listId}", methods=["PATCH", "DELETE"])
+@handle_errors
+def suggestion_list(req: func.HttpRequest) -> func.HttpResponse:
+    """Mark one suggestion kept / dismissed / open, or delete a whole list."""
+    resume_id = _resume_id(req)
+    list_id = (req.route_params.get("listId") or "").strip()
+    body = read_json(req) if req.method == "PATCH" else {}
+    with dbmod.open_db() as db:
+        user_id = current_user_id(req, db)
+        row = _owned(db, user_id, resume_id)
+        lists = _lists(row)
+        lst = next((x for x in lists if x.get("id") == list_id), None)
+        if lst is None:
+            raise ApiError(404, "That suggestion list wasn't found")
+        if req.method == "DELETE":
+            lists = [x for x in lists if x is not lst]
+        else:
+            status = body.get("status")
+            if status not in ITEM_STATUSES:
+                raise ApiError(400, "status must be one of: " + ", ".join(ITEM_STATUSES))
+            item = next((i for i in lst.get("items") or [] if i.get("id") == body.get("itemId")), None)
+            if item is None:
+                raise ApiError(404, "That suggestion wasn't found")
+            item["status"] = status
+        db.execute("UPDATE resumes SET suggestions_json = ? WHERE id = ? AND user_id = ?",
+                   (json.dumps(lists), resume_id, user_id))
+    if req.method == "DELETE":
+        return json_response({"deleted": list_id})
+    return json_response(lst)

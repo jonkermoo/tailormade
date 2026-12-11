@@ -556,6 +556,39 @@ button.primary,
   color: var(--amber);
 }
 
+.tailor-sugs {
+  display: grid;
+  gap: 10px;
+  padding-left: 20px;
+  margin: 8px 0;
+}
+
+.tailor-sugs li {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.tailor-sugs .why {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.tailor-sugs del {
+  color: var(--red);
+  background: var(--red-bg);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.tailor-sugs ins {
+  color: var(--green);
+  background: var(--green-bg);
+  text-decoration: none;
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
 .tailor-actions {
   display: flex;
   gap: 8px;

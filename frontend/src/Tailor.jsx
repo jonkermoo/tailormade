@@ -1,4 +1,4 @@
-import { isNoResumeError } from './profileApi.js'
+import { useState } from 'react'
 
 // "Tailor resume" button + result panel; state comes from useTailor().
 export function TailorButton({ tailor, compact = false }) {
@@ -13,7 +13,7 @@ export function TailorButton({ tailor, compact = false }) {
     >
       {loading ? (
         <>
-          <span className="spinner" aria-hidden="true" /> Tailoring…
+          <span className="spinner" aria-hidden="true" /> Reading the job…
         </>
       ) : (
         'Tailor resume'
@@ -23,13 +23,15 @@ export function TailorButton({ tailor, compact = false }) {
 }
 
 export function TailorPanel({ tailor }) {
-  if (tailor.status === 'error' && isNoResumeError(tailor.errorStatus, tailor.error)) {
+  const [copied, setCopied] = useState(null)
+
+  if (tailor.status === 'error' && tailor.noResume) {
     return (
       <div className="tailor-panel error-panel" role="alert">
-        <p>You need a base resume before you can tailor one.</p>
+        <p>Upload your resume in My resumes first. Tailor gives suggestions for your Main resume.</p>
         <div className="tailor-actions">
           <a className="button-link small" href="#resume">
-            Add your resume
+            Go to My resumes
           </a>
           <button type="button" className="secondary" onClick={tailor.close}>
             Close
@@ -41,7 +43,7 @@ export function TailorPanel({ tailor }) {
   if (tailor.status === 'error') {
     return (
       <div className="tailor-panel error-panel" role="alert">
-        <p className="error">Couldn't tailor your resume: {tailor.error}</p>
+        <p className="error">Couldn't get suggestions: {tailor.error}</p>
         <div className="tailor-actions">
           <button type="button" onClick={tailor.run}>
             Try again
@@ -55,55 +57,49 @@ export function TailorPanel({ tailor }) {
   }
   if (tailor.status !== 'done') return null
 
-  const { summary, bullets, missingSkills, pdfUrl, version, versionId, matchScore } = tailor.result
-  const versionLabel = version != null ? `v${version}` : versionId != null ? `#${versionId}` : null
+  const { resume, suggestions } = tailor.result
+
+  async function copy(s, i) {
+    try {
+      await navigator.clipboard.writeText(s.to)
+      setCopied(i)
+    } catch {
+      window.prompt('Copy this line:', s.to)
+    }
+  }
 
   return (
     <div className="tailor-panel" aria-live="polite">
       <div className="tailor-head">
         <h4>
-          Tailored resume{versionLabel && <span className="job-meta"> · {versionLabel}</span>}
+          Suggestions for this job <span className="job-meta">· {resume.title}</span>
         </h4>
-        {matchScore != null && <span className="score high">{Math.round(matchScore)}</span>}
       </div>
-
-      {summary && (
-        <>
-          <h5>Summary</h5>
-          <p>{summary}</p>
-        </>
-      )}
-
-      {bullets.length > 0 && (
-        <>
-          <h5>Bullets</h5>
-          <ul>
-            {bullets.map((b, i) => (
-              <li key={i}>{b}</li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      <h5>Skill gap</h5>
-      {missingSkills.length > 0 ? (
-        <p className="skill-gap">
-          {missingSkills.map((s) => (
-            <span key={s} className="tag missing">
-              {s}
-            </span>
-          ))}
-        </p>
+      {suggestions.length === 0 ? (
+        <p className="job-meta">No changes suggested. Your lines already fit this job well.</p>
       ) : (
-        <p className="job-meta">Your profile covers every skill this job asks for.</p>
+        <>
+          <p className="job-meta">
+            Your resume isn't changed. Copy the lines you like into your own file. These are saved in My resumes.
+          </p>
+          <ol className="tailor-sugs">
+            {suggestions.map((s, i) => (
+              <li key={s.id}>
+                <div className="why">{s.why || 'Suggested rewrite'}</div>
+                <del>{s.from}</del>
+                <ins>{s.to}</ins>
+                <button type="button" className="secondary small" onClick={() => copy(s, i)}>
+                  {copied === i ? 'Copied' : 'Copy'}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
-
       <div className="tailor-actions">
-        {pdfUrl && (
-          <a className="button-link small" href={pdfUrl} target="_blank" rel="noreferrer">
-            Download PDF
-          </a>
-        )}
+        <a className="button-link small" href="#resume">
+          Open My resumes
+        </a>
         <button type="button" className="secondary" onClick={tailor.close}>
           Close
         </button>
