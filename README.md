@@ -65,6 +65,17 @@ docs/       Architecture notes, diagram, branching strategy
 
 ## Local setup
 
+**Quick start (site + API with local sign-in).** One script sets everything up, another runs it. Both tell you what to install if a tool is missing.
+
+| | Set up once | Run |
+|---|---|---|
+| macOS | `./setup.sh` | `./start.sh` |
+| Windows | `powershell -ExecutionPolicy Bypass -File .\setup.ps1` | `powershell -ExecutionPolicy Bypass -File .\start.ps1` |
+
+Then put the `local.settings.json` you were sent into `api/` and open http://localhost:4280. The Static Web Apps CLI (configured in `swa-cli.config.json`) sits in front of the API (port 7071) and the site (port 5173), and imitates GitHub sign-in: click Sign in and type any username. The API needs ODBC Driver 18 for SQL Server, and the database firewall must allow your IP.
+
+The steps below do the same by hand, plus the worker.
+
 You need Git, Node.js 20+, Python 3.11+, [Azure Functions Core Tools v4](https://learn.microsoft.com/azure/azure-functions/functions-run-local) and [Azurite](https://learn.microsoft.com/azure/storage/common/storage-use-azurite) (the local storage emulator).
 
 ```bash
